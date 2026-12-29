@@ -30,4 +30,13 @@ export class ServiceService {
 
     return this.repository.save(service);
   }
+
+  async findById(id: string): Promise<Service | null> {
+    return this.repository.findOne({
+      where: {
+        id,
+        active: true,
+      },
+    });
+  }
 }

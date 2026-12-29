@@ -9,4 +9,6 @@ serviceRoutes.get("/", (req, res) => serviceController.findAll(req, res));
 
 serviceRoutes.post("/", (req, res) => serviceController.create(req, res));
 
+serviceRoutes.get("/:id", (req, res) => serviceController.findById(req, res));
+
 export { serviceRoutes };

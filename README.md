@@ -114,7 +114,7 @@ GET /health
 - [x] Configuração do PostgreSQL com Docker
 - [x] Configuração inicial do TypeORM
 - [x] Criação e execução de migrations
-- [ ] Implementação completa do módulo de serviços (GET e POST implementados)
+- [x] Implementação completa do módulo de serviços (GET, GET por ID e POST)
 - [ ] Módulo de clientes
 - [ ] Módulo de agendamentos
 - [ ] Integração com pagamento Pix
