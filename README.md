@@ -113,7 +113,7 @@ GET /health
 - [x] Endpoint de verificação de saúde da API
 - [x] Configuração do PostgreSQL com Docker
 - [x] Configuração inicial do TypeORM
-- [ ] Criação e execução de migrations
+- [x] Criação e execução de migrations
 - [ ] Implementação completa do módulo de serviços
 - [ ] Módulo de clientes
 - [ ] Módulo de agendamentos
