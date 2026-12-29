@@ -112,8 +112,9 @@ GET /health
 - [x] Configuração inicial do Express com TypeScript
 - [x] Endpoint de verificação de saúde da API
 - [x] Configuração do PostgreSQL com Docker
-- [ ] Configuração do TypeORM
-- [ ] Módulo de serviços
+- [x] Configuração inicial do TypeORM
+- [ ] Criação e execução de migrations
+- [ ] Implementação completa do módulo de serviços
 - [ ] Módulo de clientes
 - [ ] Módulo de agendamentos
 - [ ] Integração com pagamento Pix

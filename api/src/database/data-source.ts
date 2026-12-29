@@ -1,6 +1,8 @@
-import "reflect-metadata";
 import "dotenv/config";
+import "reflect-metadata";
+
 import { DataSource } from "typeorm";
+import { Service } from "../modules/services/entities/service.entity.js";
 
 export const AppDataSource = new DataSource({
   type: "postgres",
@@ -11,6 +13,6 @@ export const AppDataSource = new DataSource({
   database: process.env.DATABASE_NAME,
   synchronize: false,
   logging: false,
-  entities: [],
+  entities: [Service],
   migrations: [],
 });

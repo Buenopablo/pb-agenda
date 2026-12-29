@@ -1,9 +1,6 @@
 import express from "express";
 import cors from "cors";
-import dotenv from "dotenv";
 import { AppDataSource } from "./database/data-source.js";
-
-dotenv.config();
 
 const app = express();
 
