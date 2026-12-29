@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: pb-agenda-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pb_agenda
+      POSTGRES_PASSWORD: pb_agenda_dev
+      POSTGRES_DB: pb_agenda
+    ports:
+      - "5434:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pb_agenda -d pb_agenda"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:
