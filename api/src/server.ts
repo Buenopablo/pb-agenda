@@ -1,6 +1,7 @@
 import express from "express";
 import cors from "cors";
 import { AppDataSource } from "./database/data-source.js";
+import { serviceRoutes } from "./modules/services/routes/service.routes.js";
 
 const app = express();
 
@@ -13,6 +14,8 @@ app.get("/health", (_req, res) => {
     message: "PB Agenda API is running",
   });
 });
+
+app.use("/services", serviceRoutes);
 
 const PORT = Number(process.env.PORT) || 3000;
 
