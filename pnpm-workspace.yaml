@@ -1,4 +1,7 @@
 packages:
-  - "api"
-  - "web"
+  - api
+  - web
 
+ignoredBuiltDependencies:
+  - "@parcel/watcher"
+  - esbuild

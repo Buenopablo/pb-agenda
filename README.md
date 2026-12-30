@@ -108,21 +108,43 @@ GET /health
 
 ## Status do desenvolvimento
 
+### Backend
+
 - [x] Estrutura inicial do monorepo
-- [x] Configuração inicial do Express com TypeScript
+- [x] Configuração do Express com TypeScript
 - [x] Endpoint de verificação de saúde da API
 - [x] Configuração do PostgreSQL com Docker
-- [x] Configuração inicial do TypeORM
+- [x] Configuração do TypeORM
 - [x] Criação e execução de migrations
-- [x] Implementação completa do módulo de serviços (GET, GET por ID e POST)
+- [x] Módulo de serviços (GET, GET por ID e POST)
 - [x] Módulo de clientes (GET, GET por ID e POST)
 - [x] Módulo de agendamentos (GET, GET por ID e POST)
 - [x] Integração com gateway Juntos Se Faz (Pix)
 - [x] Criação e consulta de pagamentos
-- [x] Sincronização do status dos pagamentos com o gateway
-- [ ] Testes automatizados
-- [ ] Interface frontend
-- [ ] Documentação Swagger
+- [x] Sincronização de status dos pagamentos
+
+### Testes
+
+- [x] Configuração do Jest
+- [x] Configuração do Supertest
+- [x] Teste automatizado do endpoint GET /health
+- [x] Testes automatizados do módulo de serviços
+- [ ] Testes automatizados dos demais módulos
+- [ ] Testes da integração de pagamentos
+
+### Frontend
+
+- [ ] Interface de listagem de serviços
+- [ ] Formulário de agendamento
+- [ ] Fluxo de checkout
+- [ ] Acompanhamento do pagamento
+- [ ] Interface responsiva
+
+### Documentação
+
+- [ ] Documentação Swagger / OpenAPI
+- [ ] Revisão do README
+- [ ] Revisão do arquivo .env.example
 
 ## Integração de pagamento
 

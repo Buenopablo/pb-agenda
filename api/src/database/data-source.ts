@@ -10,6 +10,7 @@ import { Payment } from "../modules/payments/entities/payment.entity.js";
 
 dotenv.config({
   path: path.resolve(process.cwd(), ".env"),
+  quiet: true,
 });
 
 export const AppDataSource = new DataSource({
