@@ -1,0 +1,23 @@
+@import "tailwindcss";
+
+@theme {
+  --color-pb-green: #173d20;
+  --color-pb-green-dark: #102b17;
+  --color-pb-gold: #c99a55;
+  --color-pb-gold-light: #e2c18e;
+  --color-pb-background: #f7f6f0;
+  --color-pb-text: #172019;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background: var(--color-pb-background);
+  color: var(--color-pb-text);
+  font-family: Inter, Arial, sans-serif;
+}
