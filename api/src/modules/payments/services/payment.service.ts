@@ -1,13 +1,26 @@
 import { randomUUID } from "node:crypto";
+import type { DataSource } from "typeorm";
 
 import { AppDataSource } from "../../../database/data-source.js";
 import { Appointment } from "../../appointments/entities/appointment.entity.js";
 import { Payment, PaymentStatus } from "../entities/payment.entity.js";
 import { JuntosSeFazClient } from "../../../integrations/gateways/juntos-se-faz/juntos-se-faz.client.js";
 
+type PaymentGateway = Pick<JuntosSeFazClient, "createPix" | "getPix">;
+
 export class PaymentService {
-  private repository = AppDataSource.getRepository(Payment);
-  private gateway = new JuntosSeFazClient();
+  private repository;
+  private gateway: PaymentGateway;
+  private dataSource: DataSource;
+
+  constructor(
+    dataSource: DataSource = AppDataSource,
+    gateway: PaymentGateway = new JuntosSeFazClient(),
+  ) {
+    this.dataSource = dataSource;
+    this.repository = dataSource.getRepository(Payment);
+    this.gateway = gateway;
+  }
 
   async findById(id: string): Promise<Payment | null> {
     return this.repository.findOne({
@@ -40,7 +53,7 @@ export class PaymentService {
   }
 
   async create(appointmentId: string): Promise<Payment> {
-    const appointmentRepository = AppDataSource.getRepository(Appointment);
+    const appointmentRepository = this.dataSource.getRepository(Appointment);
 
     const appointment = await appointmentRepository.findOne({
       where: { id: appointmentId },

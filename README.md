@@ -2,7 +2,7 @@
 
 Sistema de agendamento online para serviços de higienização de estofados, desenvolvido como desafio técnico Full Stack.
 
-O projeto permite que clientes consultem serviços, solicitem agendamentos e realizem pagamentos via Pix.
+A plataforma permite que clientes consultem serviços disponíveis, solicitem agendamentos e realizem pagamentos via Pix.
 
 ## Tecnologias
 
@@ -10,7 +10,7 @@ O projeto permite que clientes consultem serviços, solicitem agendamentos e rea
 
 - Node.js
 - TypeScript
-- Express
+- Express 5
 - TypeORM
 - PostgreSQL
 - Zod
@@ -28,18 +28,44 @@ O projeto permite que clientes consultem serviços, solicitem agendamentos e rea
 - Docker Compose
 - Jest
 - Supertest
-- Swagger / OpenAPI
+- SWC
 
 ### Integração de pagamento
 
 - Juntos Se Faz — ambiente Staging
 
-## Estrutura do projeto
+## Arquitetura e estrutura do projeto
+
+O projeto utiliza um monorepo gerenciado com pnpm Workspaces, separando a aplicação backend da aplicação frontend.
 
 ```text
 pb-agenda/
 ├── api/
-│   └── src/
+│   ├── src/
+│   │   ├── config/
+│   │   ├── database/
+│   │   │   ├── migrations/
+│   │   │   └── data-source.ts
+│   │   ├── integrations/
+│   │   │   └── gateways/
+│   │   │       └── juntos-se-faz/
+│   │   ├── modules/
+│   │   │   ├── appointments/
+│   │   │   │   ├── controllers/
+│   │   │   │   ├── entities/
+│   │   │   │   ├── routes/
+│   │   │   │   ├── schemas/
+│   │   │   │   └── services/
+│   │   │   ├── customers/
+│   │   │   ├── payments/
+│   │   │   └── services/
+│   │   ├── shared/
+│   │   ├── app.ts
+│   │   └── server.ts
+│   └── test/
+│       ├── database/
+│       ├── integrations/
+│       └── modules/
 ├── web/
 ├── docker-compose.yml
 ├── pnpm-workspace.yaml
@@ -49,6 +75,15 @@ pb-agenda/
 ├── .gitignore
 └── README.md
 ```
+
+### Responsabilidades
+
+- **Controllers:** recebem as requisições HTTP e retornam as respostas.
+- **Services:** concentram as regras de negócio.
+- **Entities:** representam as entidades persistidas no banco de dados.
+- **Repositories:** realizam o acesso e a persistência dos dados através do TypeORM.
+- **Schemas:** validam os dados de entrada utilizando Zod.
+- **Integrations:** isolam a comunicação com serviços externos, como o gateway de pagamentos.
 
 ## Pré-requisitos
 
@@ -74,83 +109,70 @@ pnpm install
 
 Configure as variáveis de ambiente utilizando o arquivo `.env.example` como referência.
 
+Crie um arquivo `.env` na raiz do projeto e configure as credenciais necessárias.
+
 **Atenção:** nunca publique tokens ou credenciais reais no repositório.
 
 ## Banco de dados
 
 O PostgreSQL é executado através do Docker Compose.
 
-Para iniciar o banco:
+Inicie o banco:
 
 ```bash
 docker compose up -d
 ```
 
-Para verificar os containers:
+Verifique os containers:
 
 ```bash
 docker compose ps
 ```
 
+A configuração padrão utiliza:
+
+| Configuração | Valor     |
+| ------------ | --------- |
+| Host         | localhost |
+| Porta        | 5434      |
+| Database     | pb_agenda |
+| Usuário      | pb_agenda |
+
+As tabelas são gerenciadas através das migrations do TypeORM, mantendo `synchronize` desabilitado.
+
 ## Desenvolvimento
 
-Iniciar a API:
+### Backend
+
+Inicie a API a partir da raiz do monorepo:
 
 ```bash
 pnpm dev:api
 ```
 
-A API disponibiliza inicialmente o endpoint:
+A API utiliza a porta configurada pela variável `PORT`, com valor padrão documentado no arquivo `.env.example`.
 
-```http
-GET /health
-```
+### Endpoints principais
 
-## Status do desenvolvimento
-
-### Backend
-
-- [x] Estrutura inicial do monorepo
-- [x] Configuração do Express com TypeScript
-- [x] Endpoint de verificação de saúde da API
-- [x] Configuração do PostgreSQL com Docker
-- [x] Configuração do TypeORM
-- [x] Criação e execução de migrations
-- [x] Módulo de serviços (GET, GET por ID e POST)
-- [x] Módulo de clientes (GET, GET por ID e POST)
-- [x] Módulo de agendamentos (GET, GET por ID e POST)
-- [x] Integração com gateway Juntos Se Faz (Pix)
-- [x] Criação e consulta de pagamentos
-- [x] Sincronização de status dos pagamentos
-
-### Testes
-
-- [x] Configuração do Jest
-- [x] Configuração do Supertest
-- [x] Teste automatizado do endpoint GET /health
-- [x] Testes automatizados do módulo de serviços
-- [x] Testes automatizados do módulo de clientes
-- [x] Testes automatizados do módulo de agendamentos
-- [x] Testes automatizados do módulo de pagamentos
-- [ ] Testes da integração de pagamentos
-
-### Frontend
-
-- [ ] Interface de listagem de serviços
-- [ ] Formulário de agendamento
-- [ ] Fluxo de checkout
-- [ ] Acompanhamento do pagamento
-- [ ] Interface responsiva
-
-### Documentação
-
-- [ ] Documentação Swagger / OpenAPI
-- [ ] Revisão do README
-- [ ] Revisão do arquivo .env.example
+| Método | Endpoint               | Descrição                         |
+| ------ | ---------------------- | --------------------------------- |
+| GET    | `/health`              | Verifica a disponibilidade da API |
+| GET    | `/services`            | Lista serviços                    |
+| GET    | `/services/:id`        | Consulta um serviço               |
+| POST   | `/services`            | Cadastra um serviço               |
+| GET    | `/customers`           | Lista clientes                    |
+| GET    | `/customers/:id`       | Consulta um cliente               |
+| POST   | `/customers`           | Cadastra um cliente               |
+| GET    | `/appointments`        | Lista agendamentos                |
+| GET    | `/appointments/:id`    | Consulta um agendamento           |
+| POST   | `/appointments`        | Cria um agendamento               |
+| POST   | `/payments`            | Cria uma cobrança Pix             |
+| GET    | `/payments/:id`        | Consulta um pagamento             |
+| POST   | `/payments/:id/status` | Sincroniza o status com o gateway |
 
 ## Integração de pagamento
 
-A integração utiliza a API da Juntos Se Faz, através do ambiente Staging disponibilizado para testes.
+A integração utiliza a API da Juntos Se Faz através do ambiente Staging disponibilizado para testes.
 
 Atualmente, a aplicação permite:
 
@@ -161,7 +183,133 @@ Atualmente, a aplicação permite:
 
 As transações nesse ambiente são simuladas e não representam pagamentos reais.
 
-**Limitação identificada:** durante os testes manuais, a operação de aprovação retornou o status `approved`, mas uma consulta posterior ao mesmo pagamento retornou `pending`. Essa inconsistência foi identificada no ambiente Staging e será considerada nos testes da integração.
+**Limitação identificada:** durante os testes manuais, a operação de aprovação retornou o status `approved`, mas uma consulta posterior ao mesmo pagamento retornou `pending`.
+
+Essa inconsistência foi identificada no ambiente Staging e também foi reproduzida em um teste automatizado para documentar o comportamento atual da integração.
+
+O serviço atualmente persiste o status retornado pelo gateway, inclusive quando ocorre essa regressão.
+
+## Testes automatizados
+
+O backend utiliza Jest e Supertest.
+
+A suíte contempla:
+
+- Testes unitários dos serviços.
+- Testes das rotas HTTP.
+- Testes da integração com o cliente Juntos Se Faz utilizando mocks.
+- Testes de integração com PostgreSQL utilizando migrations reais.
+
+### Executar os testes
+
+```bash
+pnpm --filter api test
+```
+
+Executar em modo de observação:
+
+```bash
+pnpm --filter api test:watch
+```
+
+Executar com cobertura:
+
+```bash
+pnpm --filter api test:coverage
+```
+
+### Banco de dados de testes
+
+Os testes de integração utilizam um banco separado chamado `pb_agenda_test`.
+
+Configure as variáveis específicas no `.env`:
+
+```env
+TEST_DATABASE_HOST=localhost
+TEST_DATABASE_PORT=5434
+TEST_DATABASE_USER=pb_agenda
+TEST_DATABASE_PASSWORD=pb_agenda_dev
+TEST_DATABASE_NAME=pb_agenda_test
+```
+
+O ambiente de testes possui uma proteção que impede a execução da suíte de integração caso o nome do banco não seja `pb_agenda_test`.
+
+As migrations são executadas durante a inicialização dos testes. Os registros são limpos entre os cenários, sem recriar a estrutura das tabelas.
+
+### Resultado atual
+
+- 8 suítes de testes aprovadas.
+- 72 testes aprovados.
+- Testes de integração com PostgreSQL aprovados.
+
+## Build
+
+Para compilar o backend:
+
+```bash
+pnpm --filter api build
+```
+
+## Status do desenvolvimento
+
+### Backend
+
+- [x] Estrutura inicial do monorepo.
+- [x] Configuração do Express com TypeScript.
+- [x] Endpoint de verificação de saúde da API.
+- [x] Configuração do PostgreSQL com Docker.
+- [x] Configuração do TypeORM.
+- [x] Criação e execução de migrations.
+- [x] Módulo de serviços.
+- [x] Módulo de clientes.
+- [x] Módulo de agendamentos.
+- [x] Integração com gateway Juntos Se Faz (Pix).
+- [x] Criação e consulta de pagamentos.
+- [x] Sincronização de status dos pagamentos.
+
+### Testes
+
+- [x] Configuração do Jest.
+- [x] Configuração do Supertest.
+- [x] Testes do endpoint GET /health.
+- [x] Testes automatizados do módulo de serviços.
+- [x] Testes automatizados do módulo de clientes.
+- [x] Testes automatizados do módulo de agendamentos.
+- [x] Testes automatizados do módulo de pagamentos.
+- [x] Testes do cliente de integração Juntos Se Faz.
+- [x] Testes de integração com PostgreSQL.
+- [x] Testes de persistência e sincronização de pagamentos.
+
+### Frontend
+
+- [ ] Interface de listagem de serviços.
+- [ ] Formulário de agendamento.
+- [ ] Fluxo de checkout.
+- [ ] Acompanhamento do pagamento.
+- [ ] Interface responsiva.
+
+### Documentação
+
+- [ ] Documentação Swagger / OpenAPI.
+- [x] Revisão inicial do README.
+- [x] Revisão inicial do arquivo `.env.example`.
+
+## Uso de Inteligência Artificial
+
+Durante o desenvolvimento do projeto, foram utilizadas ferramentas de Inteligência Artificial como apoio ao processo de desenvolvimento, principalmente o ChatGPT.
+
+A ferramenta foi utilizada para:
+
+- Apoiar a análise de requisitos e o planejamento das etapas de desenvolvimento.
+- Auxiliar na organização da arquitetura e na separação de responsabilidades entre os módulos.
+- Esclarecer dúvidas sobre TypeScript, Express, TypeORM, PostgreSQL e integração com APIs externas.
+- Apoiar a implementação e revisão de testes automatizados com Jest e Supertest.
+- Auxiliar na análise de erros e problemas encontrados durante o desenvolvimento.
+- Revisar a documentação e melhorar a organização do README.
+
+As sugestões fornecidas pela ferramenta foram analisadas e adaptadas conforme as necessidades do projeto. As implementações foram executadas, testadas e validadas durante o desenvolvimento.
+
+A utilização da Inteligência Artificial ocorreu como ferramenta de apoio, mantendo a responsabilidade pelas decisões técnicas, implementação e validação do projeto.
 
 ## Licença
 
