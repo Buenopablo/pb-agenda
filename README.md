@@ -115,7 +115,7 @@ GET /health
 - [x] Configuração inicial do TypeORM
 - [x] Criação e execução de migrations
 - [x] Implementação completa do módulo de serviços (GET, GET por ID e POST)
-- [ ] Módulo de clientes
+- [x] Módulo de clientes (GET, GET por ID e POST)
 - [ ] Módulo de agendamentos
 - [ ] Integração com pagamento Pix
 - [ ] Interface frontend

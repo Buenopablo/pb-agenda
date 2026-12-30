@@ -2,6 +2,7 @@ import express from "express";
 import cors from "cors";
 import { AppDataSource } from "./database/data-source.js";
 import { serviceRoutes } from "./modules/services/routes/service.routes.js";
+import { customerRoutes } from "./modules/customers/routes/customer.routes.js";
 
 const app = express();
 
@@ -16,6 +17,7 @@ app.get("/health", (_req, res) => {
 });
 
 app.use("/services", serviceRoutes);
+app.use("/customers", customerRoutes);
 
 const PORT = Number(process.env.PORT) || 3000;
 

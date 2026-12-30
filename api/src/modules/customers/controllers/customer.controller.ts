@@ -1,0 +1,84 @@
+import { Request, Response } from "express";
+import { CustomerService } from "../services/customer.service.js";
+import { createCustomerSchema } from "../schemas/customer.schema.js";
+
+import { QueryFailedError } from "typeorm";
+
+export class CustomerController {
+  private customerService = new CustomerService();
+
+  async findAll(_req: Request, res: Response): Promise<Response> {
+    try {
+      const customers = await this.customerService.findAll();
+
+      return res.status(200).json(customers);
+    } catch (error) {
+      console.error("Error fetching customers:", error);
+
+      return res.status(500).json({
+        message: "Internal server error",
+      });
+    }
+  }
+
+  async findById(req: Request, res: Response): Promise<Response> {
+    try {
+      const id = req.params.id;
+
+      if (typeof id !== "string") {
+        return res.status(400).json({
+          message: "Invalid customer ID",
+        });
+      }
+
+      const customer = await this.customerService.findById(id);
+
+      if (!customer) {
+        return res.status(404).json({
+          message: "Customer not found",
+        });
+      }
+
+      return res.status(200).json(customer);
+    } catch (error) {
+      console.error("Error fetching customer:", error);
+
+      return res.status(500).json({
+        message: "Internal server error",
+      });
+    }
+  }
+
+  async create(req: Request, res: Response): Promise<Response> {
+    try {
+      const validation = createCustomerSchema.safeParse(req.body);
+
+      if (!validation.success) {
+        return res.status(400).json({
+          message: "Invalid customer data",
+          errors: validation.error.issues,
+        });
+      }
+
+      const customer = await this.customerService.create(validation.data);
+
+      return res.status(201).json(customer);
+    } catch (error) {
+      console.error("Error creating customer:", error);
+
+      if (
+        error instanceof QueryFailedError &&
+        "code" in error.driverError &&
+        error.driverError.code === "23505"
+      ) {
+        return res.status(409).json({
+          message: "Customer email already exists",
+        });
+      }
+
+      return res.status(500).json({
+        message: "Internal server error",
+      });
+    }
+  }
+}

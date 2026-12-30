@@ -3,6 +3,7 @@ import "reflect-metadata";
 
 import { DataSource } from "typeorm";
 import { Service } from "../modules/services/entities/service.entity.js";
+import { Customer } from "../modules/customers/entities/customer.entity.js";
 
 export const AppDataSource = new DataSource({
   type: "postgres",
@@ -13,6 +14,6 @@ export const AppDataSource = new DataSource({
   database: process.env.DATABASE_NAME,
   synchronize: false,
   logging: false,
-  entities: [Service],
+  entities: [Service, Customer],
   migrations: ["src/database/migrations/*.ts"],
 });
