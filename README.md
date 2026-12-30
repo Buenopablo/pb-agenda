@@ -199,6 +199,10 @@ A aplicação frontend utiliza essa variável para realizar as requisições HTT
 - Seleção de serviço através dos cards.
 - Exibição do resumo do serviço selecionado, incluindo nome, descrição, preço e duração.
 - Possibilidade de alterar o serviço selecionado antes de prosseguir.
+- Formulário de cadastro de clientes integrado à API.
+- Validação dos campos obrigatórios.
+- Tratamento de erros de validação e e-mail já cadastrado.
+- Exibição da confirmação após o cadastro do cliente.
 
 A comunicação com a API é realizada utilizando a API nativa fetch do JavaScript.
 
@@ -346,7 +350,9 @@ pnpm --filter web build
 - [x] Imagens ilustrativas para sofá e colchão.
 - [x] Layout responsivo.
 - [x] Seleção de serviço.
-- [ ] Formulário de dados do cliente.
+- [x] Formulário de dados do cliente.
+- [x] Integração com a API para cadastro de clientes.
+- [x] Tratamento de erros no cadastro.
 - [ ] Escolha de data e horário.
 - [ ] Fluxo de checkout.
 - [ ] Acompanhamento do pagamento.

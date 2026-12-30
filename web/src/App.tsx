@@ -2,12 +2,18 @@ import { useEffect, useState } from "react";
 import { ServiceCard } from "./components/services/service-card";
 import { getServices } from "./services/service-api";
 import type { Service } from "./types/service";
+import { CustomerForm } from "./components/customers/customer-form";
+import { createCustomer } from "./services/customer-api";
+import type { CreateCustomerInput, Customer } from "./types/customer";
 
 function App() {
   const [services, setServices] = useState<Service[]>([]);
   const [selectedService, setSelectedService] = useState<Service | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [customer, setCustomer] = useState<Customer | null>(null);
+  const [customerLoading, setCustomerLoading] = useState(false);
+  const [customerError, setCustomerError] = useState("");
 
   useEffect(() => {
     async function loadServices() {
@@ -38,6 +44,24 @@ function App() {
         currency: "BRL",
       }).format(Number(selectedService.price))
     : "";
+
+  async function handleCreateCustomer(data: CreateCustomerInput) {
+    setCustomerLoading(true);
+    setCustomerError("");
+
+    try {
+      const createdCustomer = await createCustomer(data);
+      setCustomer(createdCustomer);
+    } catch (error) {
+      setCustomerError(
+        error instanceof Error
+          ? error.message
+          : "Não foi possível cadastrar seus dados.",
+      );
+    } finally {
+      setCustomerLoading(false);
+    }
+  }
 
   return (
     <main className="min-h-screen bg-pb-background">
@@ -158,7 +182,7 @@ function App() {
                 "Serviço de higienização de estofados."}
             </p>
 
-            <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-pb-green/10 pt-5">
+            <div className="mb-6 mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-pb-green/10 pt-5">
               <div>
                 <p className="text-sm text-pb-text/50">Valor do serviço</p>
                 <p className="text-2xl font-bold text-pb-green">
@@ -173,16 +197,42 @@ function App() {
                 </p>
               </div>
             </div>
+            {customer ? (
+              <div className="mt-8 rounded-xl bg-pb-green/5 p-5">
+                <p className="font-semibold text-pb-green">
+                  Dados cadastrados com sucesso!
+                </p>
 
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <button
-                type="button"
-                onClick={handleChangeService}
-                className="rounded-lg border border-pb-green px-6 py-3 font-semibold text-pb-green transition hover:bg-pb-green/5"
-              >
-                Escolher outro serviço
-              </button>
-            </div>
+                <p className="mt-2 text-sm text-pb-text/70">
+                  Cliente: {customer.name}
+                </p>
+
+                <p className="text-sm text-pb-text/70">
+                  E-mail: {customer.email}
+                </p>
+
+                <p className="mt-4 text-sm text-pb-text/60">
+                  Cadastro concluído. A próxima etapa será escolher a data e o
+                  horário.
+                </p>
+              </div>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={handleChangeService}
+                  className="rounded-lg border border-pb-green px-6 py-3 font-semibold text-pb-green transition hover:bg-pb-green/5"
+                >
+                  Escolher outro serviço
+                </button>
+
+                <CustomerForm
+                  onSubmit={handleCreateCustomer}
+                  loading={customerLoading}
+                  error={customerError}
+                />
+              </>
+            )}
           </div>
         </section>
       )}
