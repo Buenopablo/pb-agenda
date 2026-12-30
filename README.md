@@ -116,7 +116,7 @@ GET /health
 - [x] Criação e execução de migrations
 - [x] Implementação completa do módulo de serviços (GET, GET por ID e POST)
 - [x] Módulo de clientes (GET, GET por ID e POST)
-- [ ] Módulo de agendamentos
+- [x] Módulo de agendamentos (GET, GET por ID e POST)
 - [ ] Integração com pagamento Pix
 - [ ] Interface frontend
 - [ ] Testes automatizados
