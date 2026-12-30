@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { ServiceCard } from "./components/services/service-card";
-import { getServices } from "./services/ service-api";
+import { getServices } from "./services/service-api";
 import type { Service } from "./types/service";
 
 function App() {
   const [services, setServices] = useState<Service[]>([]);
+  const [selectedService, setSelectedService] = useState<Service | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -24,8 +25,19 @@ function App() {
   }, []);
 
   function handleSelectService(service: Service) {
-    console.log("Serviço selecionado:", service);
+    setSelectedService(service);
   }
+
+  function handleChangeService() {
+    setSelectedService(null);
+  }
+
+  const formattedPrice = selectedService
+    ? new Intl.NumberFormat("pt-BR", {
+        style: "currency",
+        currency: "BRL",
+      }).format(Number(selectedService.price))
+    : "";
 
   return (
     <main className="min-h-screen bg-pb-background">
@@ -87,9 +99,11 @@ function App() {
             <span className="font-semibold uppercase tracking-widest text-pb-gold">
               Nossos serviços
             </span>
+
             <h2 className="mt-3 text-3xl font-bold text-pb-green">
               Escolha o serviço ideal
             </h2>
+
             <p className="mt-3 text-pb-text/70">
               Confira nossas opções e encontre o melhor cuidado para seu
               estofado.
@@ -124,13 +138,64 @@ function App() {
         </div>
       </section>
 
+      {selectedService && (
+        <section
+          id="servico-selecionado"
+          className="mx-auto max-w-6xl px-6 py-16"
+          aria-live="polite"
+        >
+          <div className="rounded-2xl border border-pb-green/10 bg-white p-6 shadow-sm md:p-8">
+            <span className="font-semibold uppercase tracking-widest text-pb-gold">
+              Serviço selecionado
+            </span>
+
+            <h2 className="mt-3 text-2xl font-bold text-pb-green">
+              {selectedService.name}
+            </h2>
+
+            <p className="mt-3 text-pb-text/70">
+              {selectedService.description ||
+                "Serviço de higienização de estofados."}
+            </p>
+
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-pb-green/10 pt-5">
+              <div>
+                <p className="text-sm text-pb-text/50">Valor do serviço</p>
+                <p className="text-2xl font-bold text-pb-green">
+                  {formattedPrice}
+                </p>
+              </div>
+
+              <div>
+                <p className="text-sm text-pb-text/50">Duração estimada</p>
+                <p className="font-semibold text-pb-green">
+                  {selectedService.durationMinutes} minutos
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+              <button
+                type="button"
+                onClick={handleChangeService}
+                className="rounded-lg border border-pb-green px-6 py-3 font-semibold text-pb-green transition hover:bg-pb-green/5"
+              >
+                Escolher outro serviço
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
+
       <section className="mx-auto max-w-6xl px-6 py-20 text-center">
         <h2 className="text-3xl font-bold text-pb-green">
           Agende sem complicação
         </h2>
+
         <p className="mx-auto mt-4 max-w-xl text-pb-text/70">
           Escolha o serviço, informe seus dados e avance para o agendamento.
         </p>
+
         <a
           href="#servicos"
           className="mt-7 inline-block rounded-lg bg-pb-gold px-7 py-3 font-semibold text-white transition hover:opacity-90"

@@ -196,8 +196,11 @@ A aplicação frontend utiliza essa variável para realizar as requisições HTT
 - Imagens ilustrativas para os serviços de higienização de sofá e colchão.
 - Estados de carregamento, erro e lista vazia.
 - Layout responsivo para diferentes tamanhos de tela.
+- Seleção de serviço através dos cards.
+- Exibição do resumo do serviço selecionado, incluindo nome, descrição, preço e duração.
+- Possibilidade de alterar o serviço selecionado antes de prosseguir.
 
-A comunicação com a API é realizada utilizando a API nativa `fetch` do JavaScript.
+A comunicação com a API é realizada utilizando a API nativa fetch do JavaScript.
 
 ### Endpoints principais
 
@@ -342,7 +345,7 @@ pnpm --filter web build
 - [x] Cards com informações de serviços, preços e duração.
 - [x] Imagens ilustrativas para sofá e colchão.
 - [x] Layout responsivo.
-- [ ] Seleção de serviço.
+- [x] Seleção de serviço.
 - [ ] Formulário de dados do cliente.
 - [ ] Escolha de data e horário.
 - [ ] Fluxo de checkout.
