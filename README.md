@@ -130,8 +130,8 @@ GET /health
 - [x] Teste automatizado do endpoint GET /health
 - [x] Testes automatizados do módulo de serviços
 - [x] Testes automatizados do módulo de clientes
-- [ ] Testes automatizados do módulo de agendamentos
-- [ ] Testes automatizados do módulo de pagamentos
+- [x] Testes automatizados do módulo de agendamentos
+- [x] Testes automatizados do módulo de pagamentos
 - [ ] Testes da integração de pagamentos
 
 ### Frontend
