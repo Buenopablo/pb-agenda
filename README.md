@@ -117,16 +117,27 @@ GET /health
 - [x] Implementação completa do módulo de serviços (GET, GET por ID e POST)
 - [x] Módulo de clientes (GET, GET por ID e POST)
 - [x] Módulo de agendamentos (GET, GET por ID e POST)
-- [ ] Integração com pagamento Pix
-- [ ] Interface frontend
+- [x] Integração com gateway Juntos Se Faz (Pix)
+- [x] Criação e consulta de pagamentos
+- [x] Sincronização do status dos pagamentos com o gateway
 - [ ] Testes automatizados
+- [ ] Interface frontend
 - [ ] Documentação Swagger
 
 ## Integração de pagamento
 
-A integração será realizada com a API da Juntos Se Faz, utilizando o ambiente Staging disponibilizado para testes.
+A integração utiliza a API da Juntos Se Faz, através do ambiente Staging disponibilizado para testes.
+
+Atualmente, a aplicação permite:
+
+- Criar cobranças Pix.
+- Consultar pagamentos.
+- Consultar o status de uma cobrança no gateway.
+- Sincronizar o status do pagamento com o banco de dados local.
 
 As transações nesse ambiente são simuladas e não representam pagamentos reais.
+
+**Limitação identificada:** durante os testes manuais, a operação de aprovação retornou o status `approved`, mas uma consulta posterior ao mesmo pagamento retornou `pending`. Essa inconsistência foi identificada no ambiente Staging e será considerada nos testes da integração.
 
 ## Licença
 
