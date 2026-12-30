@@ -9,7 +9,7 @@ import {
 import { AppDataSource } from "../../../src/database/data-source.js";
 import { Service } from "../../../src/modules/services/entities/service.entity.js";
 import { ServiceService } from "../../../src/modules/services/services/service.service.js";
-import type { DeepPartial, FindManyOptions } from "typeorm";
+import type { DeepPartial, FindManyOptions, FindOneOptions } from "typeorm";
 
 describe("ServiceService", () => {
   let serviceService: ServiceService;
@@ -21,7 +21,8 @@ describe("ServiceService", () => {
 
     save: jest.fn<(entity: Service) => Promise<Service>>(),
 
-    findOne: jest.fn(),
+    findOne:
+      jest.fn<(options: FindOneOptions<Service>) => Promise<Service | null>>(),
   };
 
   beforeEach(() => {
@@ -80,6 +81,55 @@ describe("ServiceService", () => {
 
       expect(result).toEqual([]);
       expect(mockRepository.find).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("findById", () => {
+    it("should return a service when it exists and is active", async () => {
+      const service = {
+        id: "service-uuid",
+        name: "Higienização de sofá",
+        description: "Limpeza profissional",
+        price: "150.00",
+        durationMinutes: 120,
+        active: true,
+      } as Service;
+
+      mockRepository.findOne.mockResolvedValue(service);
+
+      const result = await serviceService.findById(service.id);
+
+      expect(mockRepository.findOne).toHaveBeenCalledWith({
+        where: {
+          id: service.id,
+          active: true,
+        },
+      });
+
+      expect(result).toEqual(service);
+    });
+
+    it("should return null when the service does not exist", async () => {
+      mockRepository.findOne.mockResolvedValue(null);
+
+      const result = await serviceService.findById("non-existent-id");
+
+      expect(mockRepository.findOne).toHaveBeenCalledWith({
+        where: {
+          id: "non-existent-id",
+          active: true,
+        },
+      });
+
+      expect(result).toBeNull();
+    });
+
+    it("should return null when the service is inactive", async () => {
+      mockRepository.findOne.mockResolvedValue(null);
+
+      const result = await serviceService.findById("inactive-service-id");
+
+      expect(result).toBeNull();
     });
   });
 
