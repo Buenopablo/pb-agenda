@@ -17,10 +17,10 @@ A plataforma permite que clientes consultem serviços disponíveis, solicitem ag
 
 ### Frontend
 
-- React
+- React 19
 - Vite
 - TypeScript
-- Tailwind CSS
+- Tailwind CSS 4
 
 ### Infraestrutura e testes
 
@@ -51,11 +51,6 @@ pb-agenda/
 │   │   │       └── juntos-se-faz/
 │   │   ├── modules/
 │   │   │   ├── appointments/
-│   │   │   │   ├── controllers/
-│   │   │   │   ├── entities/
-│   │   │   │   ├── routes/
-│   │   │   │   ├── schemas/
-│   │   │   │   └── services/
 │   │   │   ├── customers/
 │   │   │   ├── payments/
 │   │   │   └── services/
@@ -67,6 +62,24 @@ pb-agenda/
 │       ├── integrations/
 │       └── modules/
 ├── web/
+│   ├── public/
+│   │   ├── images/
+│   │   └── logo-pb.png
+│   ├── src/
+│   │   ├── assets/
+│   │   ├── components/
+│   │   │   └── services/
+│   │   │       └── service-card.tsx
+│   │   ├── services/
+│   │   │   └── service-api.ts
+│   │   ├── types/
+│   │   │   └── service.ts
+│   │   ├── App.tsx
+│   │   ├── App.css
+│   │   ├── index.css
+│   │   └── main.tsx
+│   ├── .env.example
+│   └── package.json
 ├── docker-compose.yml
 ├── pnpm-workspace.yaml
 ├── package.json
@@ -84,6 +97,9 @@ pb-agenda/
 - **Repositories:** realizam o acesso e a persistência dos dados através do TypeORM.
 - **Schemas:** validam os dados de entrada utilizando Zod.
 - **Integrations:** isolam a comunicação com serviços externos, como o gateway de pagamentos.
+- **Frontend services:** isolam a comunicação entre a interface e a API.
+- **Frontend components:** organizam os elementos reutilizáveis da interface.
+- **Frontend types:** centralizam as tipagens utilizadas pela aplicação React.
 
 ## Pré-requisitos
 
@@ -107,9 +123,9 @@ Instale as dependências:
 pnpm install
 ```
 
-Configure as variáveis de ambiente utilizando o arquivo `.env.example` como referência.
+Configure as variáveis de ambiente utilizando os arquivos `.env.example` como referência.
 
-Crie um arquivo `.env` na raiz do projeto e configure as credenciais necessárias.
+Crie os arquivos `.env` necessários para a API e para o frontend.
 
 **Atenção:** nunca publique tokens ou credenciais reais no repositório.
 
@@ -151,6 +167,37 @@ pnpm dev:api
 ```
 
 A API utiliza a porta configurada pela variável `PORT`, com valor padrão documentado no arquivo `.env.example`.
+
+### Frontend
+
+O frontend foi desenvolvido utilizando React, TypeScript, Vite e Tailwind CSS.
+
+Para iniciar a aplicação:
+
+```bash
+pnpm dev:web
+```
+
+Configure a URL da API no arquivo `web/.env`:
+
+```env
+VITE_API_URL=http://localhost:3000
+```
+
+A aplicação frontend utiliza essa variável para realizar as requisições HTTP ao backend.
+
+### Funcionalidades implementadas no frontend
+
+- Página inicial com identidade visual da PB Higienização de Estofados.
+- Cabeçalho com logo e navegação para a seção de serviços.
+- Apresentação da empresa e chamada para agendamento.
+- Listagem dinâmica dos serviços disponíveis através da API.
+- Cards de serviços com nome, descrição, preço e duração.
+- Imagens ilustrativas para os serviços de higienização de sofá e colchão.
+- Estados de carregamento, erro e lista vazia.
+- Layout responsivo para diferentes tamanhos de tela.
+
+A comunicação com a API é realizada utilizando a API nativa `fetch` do JavaScript.
 
 ### Endpoints principais
 
@@ -250,6 +297,12 @@ Para compilar o backend:
 pnpm --filter api build
 ```
 
+Para validar e gerar o build do frontend:
+
+```bash
+pnpm --filter web build
+```
+
 ## Status do desenvolvimento
 
 ### Backend
@@ -282,16 +335,24 @@ pnpm --filter api build
 
 ### Frontend
 
-- [ ] Interface de listagem de serviços.
-- [ ] Formulário de agendamento.
+- [x] Configuração inicial do React com TypeScript e Vite.
+- [x] Configuração do Tailwind CSS.
+- [x] Identidade visual e estrutura da página inicial.
+- [x] Integração com a API para listagem de serviços.
+- [x] Cards com informações de serviços, preços e duração.
+- [x] Imagens ilustrativas para sofá e colchão.
+- [x] Layout responsivo.
+- [ ] Seleção de serviço.
+- [ ] Formulário de dados do cliente.
+- [ ] Escolha de data e horário.
 - [ ] Fluxo de checkout.
 - [ ] Acompanhamento do pagamento.
-- [ ] Interface responsiva.
 
 ### Documentação
 
 - [ ] Documentação Swagger / OpenAPI.
-- [x] Revisão inicial do README.
+- [x] Documentação inicial do backend.
+- [x] Documentação inicial do frontend.
 - [x] Revisão inicial do arquivo `.env.example`.
 
 ## Uso de Inteligência Artificial
@@ -306,6 +367,7 @@ A ferramenta foi utilizada para:
 - Apoiar a implementação e revisão de testes automatizados com Jest e Supertest.
 - Auxiliar na análise de erros e problemas encontrados durante o desenvolvimento.
 - Revisar a documentação e melhorar a organização do README.
+- Apoiar a criação de elementos visuais ilustrativos para o frontend.
 
 As sugestões fornecidas pela ferramenta foram analisadas e adaptadas conforme as necessidades do projeto. As implementações foram executadas, testadas e validadas durante o desenvolvimento.
 

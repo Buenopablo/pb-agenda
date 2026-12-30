@@ -11,33 +11,44 @@ export function ServiceCard({ service, onSelect }: ServiceCardProps) {
     currency: "BRL",
   }).format(Number(service.price));
 
+  const image = service.name.toLowerCase().includes("colchão")
+    ? "/images/pb-higienizacao-colchao.png"
+    : "/images/pb-higienizacao-sofa.png";
+
   return (
-    <article className="flex flex-col rounded-2xl border border-pb-green/10 bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-md">
-      <h3 className="text-xl font-bold text-pb-green">{service.name}</h3>
+    <article className="flex flex-col overflow-hidden rounded-2xl border border-pb-green/10 bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-md">
+      <img
+        src={image}
+        alt={`Serviço de ${service.name}`}
+        className="h-52 w-full object-cover"
+      />
 
-      <p className="mt-3 min-h-12 leading-relaxed text-pb-text/70">
-        {service.description || "Serviço de higienização de estofados."}
-      </p>
+      <div className="flex flex-1 flex-col p-6">
+        <h3 className="text-xl font-bold text-pb-green">{service.name}</h3>
 
-      <div className="mt-6 flex items-center justify-between border-t border-pb-green/10 pt-5">
-        <div>
-          <p className="text-sm text-pb-text/50">A partir de</p>
+        <p className="mt-3 min-h-12 leading-relaxed text-pb-text/70">
+          {service.description || "Serviço de higienização de estofados."}
+        </p>
 
-          <p className="text-xl font-bold text-pb-green">{formattedPrice}</p>
+        <div className="mt-6 flex items-center justify-between border-t border-pb-green/10 pt-5">
+          <div>
+            <p className="text-sm text-pb-text/50">A partir de</p>
+            <p className="text-xl font-bold text-pb-green">{formattedPrice}</p>
+          </div>
+
+          <span className="text-sm text-pb-text/60">
+            {service.durationMinutes} min
+          </span>
         </div>
 
-        <span className="text-sm text-pb-text/60">
-          {service.durationMinutes} min
-        </span>
+        <button
+          type="button"
+          onClick={() => onSelect(service)}
+          className="mt-6 w-full rounded-lg bg-pb-green px-5 py-3 font-semibold text-white transition hover:bg-pb-green-dark"
+        >
+          Escolher serviço
+        </button>
       </div>
-
-      <button
-        type="button"
-        onClick={() => onSelect(service)}
-        className="mt-6 w-full rounded-lg bg-pb-green px-5 py-3 font-semibold text-white transition hover:bg-pb-green-dark"
-      >
-        Escolher serviço
-      </button>
     </article>
   );
 }
