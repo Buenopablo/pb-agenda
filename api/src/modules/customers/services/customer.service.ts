@@ -24,12 +24,15 @@ export class CustomerService {
     name: string;
     email: string;
     phone: string;
+    street?: string | null;
+    number?: string | null;
+    complement?: string | null;
+    neighborhood?: string | null;
+    city?: string | null;
+    state?: string | null;
+    zipCode?: string | null;
   }): Promise<Customer> {
-    const customer = this.repository.create({
-      name: data.name,
-      email: data.email,
-      phone: data.phone,
-    });
+    const customer = this.repository.create(data);
 
     return this.repository.save(customer);
   }
