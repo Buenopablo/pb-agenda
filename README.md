@@ -279,6 +279,7 @@ Regras aplicadas:
 - A duração do agendamento depende do serviço selecionado.
 - Agendamentos com status `pending` ou `confirmed` bloqueiam horários.
 - Agendamentos cancelados ou concluídos não bloqueiam horários.
+- Agendamentos `pending` sem Payment são cancelados após 10 minutos; qualquer Payment associado impede essa expiração automática.
 - A API valida conflitos antes de criar um agendamento.
 
 Para consultar os horários disponíveis:
@@ -295,6 +296,12 @@ Parâmetros:
 A resposta retorna uma lista de datas e horários disponíveis em formato ISO 8601.
 
 Na criação de um agendamento, a API valida a data, a antecedência mínima, o alinhamento do horário, o horário de funcionamento e a existência de conflitos.
+
+A rotina de expiração executa uma única verificação e pode ser chamada manualmente ou por um agendador externo:
+
+```bash
+pnpm --filter api appointments:expire
+```
 
 Possíveis respostas:
 
