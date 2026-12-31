@@ -247,7 +247,10 @@ A aplicação frontend utiliza essa variável para realizar as requisições HTT
 - Formulário de endereço obrigatório para atendimento.
 - Criação de agendamentos integrada à API.
 - Exibição da confirmação do agendamento com data, horário, status e protocolo.
-- Possibilidade de iniciar um novo agendamento sem recarregar a página.
+- Possibilidade de iniciar um novo agendamento sem recarregar a página, reutilizando em memória os dados do cliente já cadastrado na sessão.
+- Recuperação de uma tentativa de criação de pagamento usando o mesmo agendamento.
+- Exibição e tratamento dos estados de pagamento `creating`, `unknown`, `pending`, `approved`, `declined`, `cancelled` e `failed`.
+- Validação em tempo de execução das respostas recebidas da API.
 
 A comunicação com a API é realizada utilizando a API nativa fetch do JavaScript.
 
@@ -391,7 +394,8 @@ pnpm --filter api test:coverage
 
 Os testes de integração utilizam um banco separado chamado `pb_agenda_test`.
 
-Configure as variáveis específicas no `.env`:
+Configure as variáveis específicas em `api/.env`, criado a partir de
+`api/.env.example`:
 
 ```env
 TEST_DATABASE_HOST=localhost
@@ -401,14 +405,19 @@ TEST_DATABASE_PASSWORD=pb_agenda_dev
 TEST_DATABASE_NAME=pb_agenda_test
 ```
 
+O `api/.env` mantém `DATABASE_NAME=pb_agenda` para a aplicação e direciona as
+variáveis `TEST_DATABASE_*` para o banco separado `pb_agenda_test`. O Docker
+Compose configura o banco principal `pb_agenda`; o banco de testes precisa
+existir separadamente no PostgreSQL.
+
 O ambiente de testes possui uma proteção que impede a execução da suíte de integração caso o nome do banco não seja `pb_agenda_test`.
 
 As migrations são executadas durante a inicialização dos testes. Os registros são limpos entre os cenários, sem recriar a estrutura das tabelas.
 
 ### Resultado atual
 
-- 8 suítes de testes aprovadas.
-- 76 testes aprovados.
+- 14 suítes de testes aprovadas.
+- 191 testes aprovados.
 - Testes de integração com PostgreSQL aprovados.
 - Testes de disponibilidade e conflitos de agendamentos.
 
@@ -474,8 +483,8 @@ pnpm --filter web build
 
 ### Resultado da execução
 
-- **Suítes:** 8 aprovadas.
-- **Testes:** 76 aprovados.
+- **Suítes:** 14 aprovadas.
+- **Testes:** 191 aprovados.
 - **Falhas:** 0.
 
 ### Frontend
