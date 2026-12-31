@@ -2,31 +2,50 @@ import type { Appointment, CreateAppointmentInput } from "../types/appointment";
 
 const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:3000";
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+async function readJson(response: Response): Promise<unknown> {
+  try {
+    return await response.json();
+  } catch {
+    return undefined;
+  }
+}
+
+function isAppointment(value: unknown): value is Appointment {
+  return (
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    typeof value.scheduledAt === "string" &&
+    Number.isFinite(Date.parse(value.scheduledAt)) &&
+    (value.status === "pending" ||
+      value.status === "confirmed" ||
+      value.status === "cancelled" ||
+      value.status === "completed")
+  );
+}
+
 async function getErrorMessage(
   response: Response,
   fallback: string,
 ): Promise<string> {
-  try {
-    const result: unknown = await response.json();
+  const result = await readJson(response);
 
-    if (
-      typeof result === "object" &&
-      result !== null &&
-      "message" in result &&
-      typeof result.message === "string"
-    ) {
-      if (result.message === "Appointment time unavailable") {
-        return "Esse horário acabou de ficar indisponível. Escolha outro.";
-      }
-
-      if (result.message === "Service not found") {
-        return "O serviço selecionado não está disponível.";
-      }
-
-      return fallback;
+  if (
+    isRecord(result) &&
+    typeof result.message === "string"
+  ) {
+    if (result.message === "Appointment time unavailable") {
+      return "Esse horário acabou de ficar indisponível. Escolha outro.";
     }
-  } catch {
-    // Mantém a mensagem padrão quando a resposta não contém JSON.
+
+    if (result.message === "Service not found") {
+      return "O serviço selecionado não está disponível.";
+    }
+
+    return fallback;
   }
 
   return fallback;
@@ -51,7 +70,7 @@ export async function getAppointmentAvailability(
     );
   }
 
-  const result: unknown = await response.json();
+  const result = await readJson(response);
 
   if (
     !Array.isArray(result) ||
@@ -83,5 +102,11 @@ export async function createAppointment(
     );
   }
 
-  return (await response.json()) as Appointment;
+  const result = await readJson(response);
+
+  if (!isAppointment(result)) {
+    throw new Error("A API retornou um agendamento inválido.");
+  }
+
+  return result;
 }

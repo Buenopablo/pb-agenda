@@ -14,3 +14,5 @@ export interface Payment {
   status: PaymentStatus;
   simulated: boolean;
 }
+
+export type PaymentLookup = Pick<Payment, "id" | "status">;

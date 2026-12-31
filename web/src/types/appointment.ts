@@ -7,6 +7,5 @@ export interface CreateAppointmentInput {
 export interface Appointment {
   id: string;
   scheduledAt: string;
-  price: string;
   status: "pending" | "confirmed" | "cancelled" | "completed";
 }
