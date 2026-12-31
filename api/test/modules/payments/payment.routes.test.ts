@@ -14,9 +14,14 @@ describe("Payment Routes", () => {
     it("should create a payment and return 201", async () => {
       const payment = {
         id: "payment-123",
-        appointmentId,
         amount: "230.00",
         status: "pending",
+        pixCode: "pix-copy-paste",
+        simulated: false,
+        gatewayPaymentId: "gateway-private-id",
+        reference: "private-reference",
+        gatewayStatus: "pending",
+        appointment: { id: "appointment-private" },
       };
 
       jest
@@ -28,7 +33,13 @@ describe("Payment Routes", () => {
         .send({ appointmentId });
 
       expect(response.status).toBe(201);
-      expect(response.body).toEqual(payment);
+      expect(response.body).toEqual({
+        id: payment.id,
+        amount: payment.amount,
+        pixCode: payment.pixCode,
+        status: payment.status,
+        simulated: payment.simulated,
+      });
     });
 
     it("should return 400 when appointmentId is invalid", async () => {
@@ -111,6 +122,12 @@ describe("Payment Routes", () => {
         id: "payment-123",
         amount: "230.00",
         status: "pending",
+        pixCode: "private-pix-code",
+        simulated: false,
+        gatewayPaymentId: "gateway-private-id",
+        reference: "private-reference",
+        gatewayStatus: "pending",
+        appointment: { id: "appointment-private" },
       };
 
       jest
@@ -120,7 +137,7 @@ describe("Payment Routes", () => {
       const response = await request(app).get("/payments/payment-123");
 
       expect(response.status).toBe(200);
-      expect(response.body).toEqual(payment);
+      expect(response.body).toEqual({ id: payment.id, status: payment.status });
     });
 
     it("should return 404 when payment does not exist", async () => {
@@ -152,6 +169,12 @@ describe("Payment Routes", () => {
         id: "payment-123",
         amount: "230.00",
         status: "approved",
+        pixCode: "pix-copy-paste",
+        simulated: false,
+        gatewayPaymentId: "gateway-private-id",
+        reference: "private-reference",
+        gatewayStatus: "approved",
+        appointment: { id: "appointment-private" },
       };
 
       jest
@@ -161,7 +184,13 @@ describe("Payment Routes", () => {
       const response = await request(app).post("/payments/payment-123/status");
 
       expect(response.status).toBe(200);
-      expect(response.body).toEqual(payment);
+      expect(response.body).toEqual({
+        id: payment.id,
+        amount: payment.amount,
+        pixCode: payment.pixCode,
+        status: payment.status,
+        simulated: payment.simulated,
+      });
     });
 
     it("should return 404 when payment does not exist", async () => {

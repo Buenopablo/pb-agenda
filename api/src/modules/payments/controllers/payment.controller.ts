@@ -1,6 +1,24 @@
 import { Request, Response } from "express";
 import { PaymentService } from "../services/payment.service.js";
 import { createPaymentSchema } from "../schemas/payment.schema.js";
+import type { Payment } from "../entities/payment.entity.js";
+
+function toPaymentResponse(payment: Payment) {
+  return {
+    id: payment.id,
+    amount: payment.amount,
+    pixCode: payment.pixCode,
+    status: payment.status,
+    simulated: payment.simulated,
+  };
+}
+
+function toPaymentLookupResponse(payment: Payment) {
+  return {
+    id: payment.id,
+    status: payment.status,
+  };
+}
 
 export class PaymentController {
   private paymentService = new PaymentService();
@@ -23,7 +41,7 @@ export class PaymentController {
         });
       }
 
-      return res.status(200).json(payment);
+      return res.status(200).json(toPaymentLookupResponse(payment));
     } catch (error) {
       console.error("Error fetching payment:", error);
 
@@ -51,7 +69,7 @@ export class PaymentController {
         });
       }
 
-      return res.status(200).json(payment);
+      return res.status(200).json(toPaymentResponse(payment));
     } catch (error) {
       console.error("Error synchronizing payment status:", error);
 
@@ -76,7 +94,9 @@ export class PaymentController {
         validation.data.appointmentId,
       );
 
-      return res.status(result.created ? 201 : 200).json(result.payment);
+      return res
+        .status(result.created ? 201 : 200)
+        .json(toPaymentResponse(result.payment));
     } catch (error) {
       if (error instanceof Error) {
         if (error.message === "Appointment not found") {

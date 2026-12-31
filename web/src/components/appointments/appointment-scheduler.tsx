@@ -228,10 +228,13 @@ export function AppointmentScheduler({
 
   function formatPaymentStatus(status: Payment["status"]): string {
     const labels: Record<Payment["status"], string> = {
+      creating: "Preparando pagamento",
+      unknown: "Não foi possível confirmar o status",
       pending: "Aguardando pagamento",
       approved: "Pagamento aprovado",
       declined: "Pagamento recusado",
       cancelled: "Pagamento cancelado",
+      failed: "Falha no pagamento",
     };
 
     return labels[status];

@@ -3,6 +3,19 @@ import { CustomerService } from "../services/customer.service.js";
 import { createCustomerSchema } from "../schemas/customer.schema.js";
 
 import { QueryFailedError } from "typeorm";
+import type { Customer } from "../entities/customer.entity.js";
+
+function toCustomerCreatedResponse(customer: Customer) {
+  return {
+    id: customer.id,
+    name: customer.name,
+    email: customer.email,
+  };
+}
+
+function toCustomerLookupResponse(customer: Customer) {
+  return { id: customer.id };
+}
 
 export class CustomerController {
   private customerService = new CustomerService();
@@ -11,7 +24,7 @@ export class CustomerController {
     try {
       const customers = await this.customerService.findAll();
 
-      return res.status(200).json(customers);
+      return res.status(200).json(customers.map(toCustomerLookupResponse));
     } catch (error) {
       console.error("Error fetching customers:", error);
 
@@ -39,7 +52,7 @@ export class CustomerController {
         });
       }
 
-      return res.status(200).json(customer);
+      return res.status(200).json(toCustomerLookupResponse(customer));
     } catch (error) {
       console.error("Error fetching customer:", error);
 
@@ -62,7 +75,7 @@ export class CustomerController {
 
       const customer = await this.customerService.create(validation.data);
 
-      return res.status(201).json(customer);
+      return res.status(201).json(toCustomerCreatedResponse(customer));
     } catch (error) {
       console.error("Error creating customer:", error);
 

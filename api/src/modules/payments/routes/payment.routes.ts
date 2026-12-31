@@ -25,13 +25,13 @@ const paymentController = new PaymentController();
  *         content:
  *           application/json:
  *             schema:
- *               $ref: '#/components/schemas/Payment'
+ *               $ref: '#/components/schemas/PaymentResponse'
  *       200:
  *         description: Intenção já existente retornada sem chamar a gateway.
  *         content:
  *           application/json:
  *             schema:
- *               $ref: '#/components/schemas/Payment'
+ *               $ref: '#/components/schemas/PaymentResponse'
  *       400:
  *         description: Dados de pagamento inválidos.
  *       404:
@@ -65,7 +65,7 @@ paymentRoutes.post("/", (req, res) => paymentController.create(req, res));
  *         content:
  *           application/json:
  *             schema:
- *               $ref: '#/components/schemas/Payment'
+ *               $ref: '#/components/schemas/PaymentResponse'
  *       400:
  *         description: ID do pagamento inválido.
  *       404:
@@ -98,7 +98,7 @@ paymentRoutes.post("/:id/status", (req, res) =>
  *         content:
  *           application/json:
  *             schema:
- *               $ref: '#/components/schemas/Payment'
+ *               $ref: '#/components/schemas/PaymentLookupResponse'
  *       400:
  *         description: ID do pagamento inválido.
  *       404:

@@ -1,4 +1,11 @@
-export type PaymentStatus = "pending" | "approved" | "declined" | "cancelled";
+export type PaymentStatus =
+  | "creating"
+  | "unknown"
+  | "pending"
+  | "approved"
+  | "declined"
+  | "cancelled"
+  | "failed";
 
 export interface Payment {
   id: string;

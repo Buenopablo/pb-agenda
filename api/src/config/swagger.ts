@@ -39,24 +39,91 @@ const swaggerOptions: swaggerJsdoc.Options = {
     ],
     components: {
       schemas: {
-        Service: {
+        ServiceResponse: {
           type: "object",
+          required: ["id", "name", "description", "price", "durationMinutes"],
           properties: {
             id: { type: "string", format: "uuid" },
-            name: {
-              type: "string",
-              example: "Higienização de sofá",
-            },
-            description: {
-              type: "string",
-              nullable: true,
-              example: "Higienização completa de sofá",
-            },
+            name: { type: "string" },
+            description: { type: "string", nullable: true },
             price: { type: "string", example: "250.00" },
             durationMinutes: { type: "integer", example: 120 },
-            active: { type: "boolean", example: true },
-            createdAt: { type: "string", format: "date-time" },
-            updatedAt: { type: "string", format: "date-time" },
+          },
+        },
+        CustomerCreatedResponse: {
+          type: "object",
+          required: ["id", "name", "email"],
+          properties: {
+            id: { type: "string", format: "uuid" },
+            name: { type: "string", example: "João da Silva" },
+            email: { type: "string", format: "email", example: "joao@email.com" },
+          },
+        },
+        CustomerLookupResponse: {
+          type: "object",
+          required: ["id"],
+          properties: {
+            id: { type: "string", format: "uuid" },
+          },
+        },
+        AppointmentResponse: {
+          type: "object",
+          required: ["id", "scheduledAt", "status"],
+          properties: {
+            id: { type: "string", format: "uuid" },
+            scheduledAt: { type: "string", format: "date-time" },
+            status: {
+              type: "string",
+              enum: ["pending", "confirmed", "cancelled", "completed"],
+            },
+          },
+        },
+        AppointmentLookupResponse: {
+          type: "object",
+          required: ["id"],
+          properties: {
+            id: { type: "string", format: "uuid" },
+          },
+        },
+        PaymentResponse: {
+          type: "object",
+          required: ["id", "amount", "pixCode", "status", "simulated"],
+          properties: {
+            id: { type: "string", format: "uuid" },
+            amount: { type: "string", example: "250.00" },
+            pixCode: { type: "string", nullable: true },
+            status: {
+              type: "string",
+              enum: [
+                "creating",
+                "unknown",
+                "pending",
+                "approved",
+                "declined",
+                "cancelled",
+                "failed",
+              ],
+            },
+            simulated: { type: "boolean" },
+          },
+        },
+        PaymentLookupResponse: {
+          type: "object",
+          required: ["id", "status"],
+          properties: {
+            id: { type: "string", format: "uuid" },
+            status: {
+              type: "string",
+              enum: [
+                "creating",
+                "unknown",
+                "pending",
+                "approved",
+                "declined",
+                "cancelled",
+                "failed",
+              ],
+            },
           },
         },
         CreateServiceInput: {
@@ -84,28 +151,6 @@ const swaggerOptions: swaggerJsdoc.Options = {
               minimum: 1,
               example: 120,
             },
-          },
-        },
-        Customer: {
-          type: "object",
-          properties: {
-            id: { type: "string", format: "uuid" },
-            name: { type: "string", example: "João da Silva" },
-            email: {
-              type: "string",
-              format: "email",
-              example: "joao@email.com",
-            },
-            phone: { type: "string", example: "48999999999" },
-            street: { type: "string", nullable: true },
-            number: { type: "string", nullable: true },
-            complement: { type: "string", nullable: true },
-            neighborhood: { type: "string", nullable: true },
-            city: { type: "string", nullable: true },
-            state: { type: "string", nullable: true },
-            zipCode: { type: "string", nullable: true },
-            createdAt: { type: "string", format: "date-time" },
-            updatedAt: { type: "string", format: "date-time" },
           },
         },
         CreateCustomerInput: {
@@ -205,27 +250,6 @@ const swaggerOptions: swaggerJsdoc.Options = {
             },
           },
         },
-        Appointment: {
-          type: "object",
-          properties: {
-            id: { type: "string", format: "uuid" },
-            scheduledAt: { type: "string", format: "date-time" },
-            price: { type: "string", example: "250.00" },
-            status: {
-              type: "string",
-              enum: ["pending", "confirmed", "cancelled", "completed"],
-              example: "pending",
-            },
-            createdAt: { type: "string", format: "date-time" },
-            updatedAt: { type: "string", format: "date-time" },
-            customer: {
-              $ref: "#/components/schemas/Customer",
-            },
-            service: {
-              $ref: "#/components/schemas/Service",
-            },
-          },
-        },
         CreatePaymentInput: {
           type: "object",
           required: ["appointmentId"],
@@ -234,66 +258,6 @@ const swaggerOptions: swaggerJsdoc.Options = {
               type: "string",
               format: "uuid",
               example: "550e8400-e29b-41d4-a716-446655440000",
-            },
-          },
-        },
-        Payment: {
-          type: "object",
-          properties: {
-            id: {
-              type: "string",
-              format: "uuid",
-            },
-            appointment: {
-              $ref: "#/components/schemas/Appointment",
-            },
-            amount: {
-              type: "string",
-              example: "250.00",
-            },
-            gatewayPaymentId: {
-              type: "string",
-              nullable: true,
-              example: "pix_123456",
-            },
-            reference: {
-              type: "string",
-              example: "PB-AGENDA-550e8400-e29b-41d4-a716-446655440000",
-            },
-            pixCode: {
-              type: "string",
-              nullable: true,
-              example: "00020126580014BR.GOV.BCB.PIX...",
-            },
-            status: {
-              type: "string",
-              enum: [
-                "creating",
-                "unknown",
-                "pending",
-                "approved",
-                "declined",
-                "cancelled",
-                "failed",
-              ],
-              example: "pending",
-            },
-            gatewayStatus: {
-              type: "string",
-              nullable: true,
-              enum: ["pending", "approved", "declined", "cancelled", "failed"],
-            },
-            simulated: {
-              type: "boolean",
-              example: true,
-            },
-            createdAt: {
-              type: "string",
-              format: "date-time",
-            },
-            updatedAt: {
-              type: "string",
-              format: "date-time",
             },
           },
         },

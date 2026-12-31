@@ -1,6 +1,17 @@
 import { Request, Response } from "express";
 import { ServiceService } from "../services/service.service.js";
 import { createServiceSchema } from "../schemas/service.schema.js";
+import type { Service } from "../entities/service.entity.js";
+
+function toServiceResponse(service: Service) {
+  return {
+    id: service.id,
+    name: service.name,
+    description: service.description,
+    price: service.price,
+    durationMinutes: service.durationMinutes,
+  };
+}
 
 export class ServiceController {
   private serviceService = new ServiceService();
@@ -9,7 +20,7 @@ export class ServiceController {
     try {
       const services = await this.serviceService.findAll();
 
-      return res.status(200).json(services);
+      return res.status(200).json(services.map(toServiceResponse));
     } catch (error) {
       console.error("Error fetching services:", error);
 
@@ -37,7 +48,7 @@ export class ServiceController {
         });
       }
 
-      return res.status(200).json(service);
+      return res.status(200).json(toServiceResponse(service));
     } catch (error) {
       console.error("Error fetching service:", error);
 
@@ -60,7 +71,7 @@ export class ServiceController {
 
       const service = await this.serviceService.create(validation.data);
 
-      return res.status(201).json(service);
+      return res.status(201).json(toServiceResponse(service));
     } catch (error) {
       console.error("Error creating service:", error);
 

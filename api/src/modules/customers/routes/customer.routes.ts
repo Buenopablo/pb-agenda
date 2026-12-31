@@ -20,7 +20,7 @@ const customerController = new CustomerController();
  *             schema:
  *               type: array
  *               items:
- *                 $ref: '#/components/schemas/Customer'
+ *                 $ref: '#/components/schemas/CustomerLookupResponse'
  *       500:
  *         description: Erro interno do servidor.
  *         content:
@@ -51,7 +51,7 @@ customerRoutes.get("/", (req, res) => customerController.findAll(req, res));
  *         content:
  *           application/json:
  *             schema:
- *               $ref: '#/components/schemas/Customer'
+ *               $ref: '#/components/schemas/CustomerLookupResponse'
  *       400:
  *         description: ID inválido.
  *         content:
@@ -92,7 +92,7 @@ customerRoutes.get("/:id", (req, res) => customerController.findById(req, res));
  *         content:
  *           application/json:
  *             schema:
- *               $ref: '#/components/schemas/Customer'
+ *               $ref: '#/components/schemas/CustomerCreatedResponse'
  *       400:
  *         description: Dados inválidos.
  *         content:

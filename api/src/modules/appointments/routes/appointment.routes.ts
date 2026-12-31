@@ -19,7 +19,7 @@ const appointmentController = new AppointmentController();
  *             schema:
  *               type: array
  *               items:
- *                 $ref: '#/components/schemas/Appointment'
+ *                 $ref: '#/components/schemas/AppointmentLookupResponse'
  *       500:
  *         description: Erro interno do servidor.
  *         content:
@@ -120,7 +120,7 @@ appointmentRoutes.get("/availability", (req, res) =>
  *         content:
  *           application/json:
  *             schema:
- *               $ref: '#/components/schemas/Appointment'
+ *               $ref: '#/components/schemas/AppointmentLookupResponse'
  *       400:
  *         description: ID inválido.
  *         content:
@@ -163,7 +163,7 @@ appointmentRoutes.get("/:id", (req, res) =>
  *         content:
  *           application/json:
  *             schema:
- *               $ref: '#/components/schemas/Appointment'
+ *               $ref: '#/components/schemas/AppointmentResponse'
  *       400:
  *         description: Dados inválidos ou data e horário fora das regras de agendamento.
  *         content:

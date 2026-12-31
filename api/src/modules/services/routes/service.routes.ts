@@ -20,7 +20,7 @@ const serviceController = new ServiceController();
  *             schema:
  *               type: array
  *               items:
- *                 $ref: '#/components/schemas/Service'
+ *                 $ref: '#/components/schemas/ServiceResponse'
  *       500:
  *         description: Erro interno do servidor.
  *         content:
@@ -49,7 +49,7 @@ serviceRoutes.get("/", (req, res) => serviceController.findAll(req, res));
  *         content:
  *           application/json:
  *             schema:
- *               $ref: '#/components/schemas/Service'
+ *               $ref: '#/components/schemas/ServiceResponse'
  *       400:
  *         description: Dados inválidos.
  *         content:
@@ -95,7 +95,7 @@ serviceRoutes.post("/", (req, res) => serviceController.create(req, res));
  *         content:
  *           application/json:
  *             schema:
- *               $ref: '#/components/schemas/Service'
+ *               $ref: '#/components/schemas/ServiceResponse'
  *       400:
  *         description: ID inválido.
  *         content:

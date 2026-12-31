@@ -4,6 +4,19 @@ import {
   appointmentAvailabilitySchema,
   createAppointmentSchema,
 } from "../schemas/appointment.schema.js";
+import type { Appointment } from "../entities/appointment.entity.js";
+
+function toAppointmentResponse(appointment: Appointment) {
+  return {
+    id: appointment.id,
+    scheduledAt: appointment.scheduledAt.toISOString(),
+    status: appointment.status,
+  };
+}
+
+function toAppointmentLookupResponse(appointment: Appointment) {
+  return { id: appointment.id };
+}
 
 const appointmentService = new AppointmentService();
 
@@ -11,7 +24,9 @@ export class AppointmentController {
   async findAll(_req: Request, res: Response) {
     try {
       const appointments = await appointmentService.findAll();
-      return res.status(200).json(appointments);
+      return res
+        .status(200)
+        .json(appointments.map(toAppointmentLookupResponse));
     } catch (error) {
       console.error("Error listing appointments:", error);
       return res.status(500).json({ message: "Internal server error" });
@@ -32,7 +47,7 @@ export class AppointmentController {
         return res.status(404).json({ message: "Appointment not found" });
       }
 
-      return res.status(200).json(appointment);
+      return res.status(200).json(toAppointmentLookupResponse(appointment));
     } catch (error) {
       console.error("Error finding appointment:", error);
       return res.status(500).json({ message: "Internal server error" });
@@ -80,7 +95,7 @@ export class AppointmentController {
         scheduledAt: new Date(validation.data.scheduledAt),
       });
 
-      return res.status(201).json(appointment);
+      return res.status(201).json(toAppointmentResponse(appointment));
     } catch (error) {
       if (error instanceof Error) {
         if (
