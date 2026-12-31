@@ -17,7 +17,11 @@ import {
 } from "../../../src/modules/payments/entities/payment.entity.js";
 import { PaymentService } from "../../../src/modules/payments/services/payment.service.js";
 import { JuntosSeFazClient } from "../../../src/integrations/gateways/juntos-se-faz/juntos-se-faz.client.js";
-import type { PixResponse } from "../../../src/integrations/gateways/juntos-se-faz/juntos-se-faz.types.js";
+import {
+  InvalidPixResponseCode,
+  InvalidPixResponseError,
+  type PixResponse,
+} from "../../../src/integrations/gateways/juntos-se-faz/juntos-se-faz.types.js";
 
 const mockPaymentRepository = {
   findOne:
@@ -226,6 +230,68 @@ describe("PaymentService", () => {
       const result = await paymentService.syncStatus("payment-1");
 
       expect(result?.simulated).toBe(false);
+    });
+
+    it("should classify and safely log an invalid response format", async () => {
+      const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+      mockPaymentRepository.findOne.mockResolvedValue({ ...payment });
+      mockGateway.getPix.mockRejectedValue(new InvalidPixResponseError());
+
+      await expect(paymentService.syncStatus("payment-1")).rejects.toMatchObject({
+        code: InvalidPixResponseCode.INVALID_RESPONSE_FORMAT,
+      });
+
+      expect(warnSpy).toHaveBeenCalledWith(
+        "Payment gateway response rejected during synchronization",
+        {
+          paymentId: "payment-1",
+          code: InvalidPixResponseCode.INVALID_RESPONSE_FORMAT,
+        },
+      );
+    });
+
+    it("should classify and safely log a gateway payment ID mismatch", async () => {
+      const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+      mockPaymentRepository.findOne.mockResolvedValue({ ...payment });
+      mockGateway.getPix.mockResolvedValue({
+        ...pixResponse,
+        id: "remote-payment-id",
+      });
+
+      await expect(paymentService.syncStatus("payment-1")).rejects.toMatchObject({
+        code: InvalidPixResponseCode.GATEWAY_PAYMENT_ID_MISMATCH,
+      });
+
+      expect(warnSpy).toHaveBeenCalledWith(
+        "Payment gateway response rejected during synchronization",
+        {
+          paymentId: "payment-1",
+          code: InvalidPixResponseCode.GATEWAY_PAYMENT_ID_MISMATCH,
+        },
+      );
+      expect(JSON.stringify(warnSpy.mock.calls)).not.toContain("remote-payment-id");
+    });
+
+    it("should classify and safely log a gateway reference mismatch", async () => {
+      const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+      mockPaymentRepository.findOne.mockResolvedValue({ ...payment });
+      mockGateway.getPix.mockResolvedValue({
+        ...pixResponse,
+        reference: "remote-reference",
+      });
+
+      await expect(paymentService.syncStatus("payment-1")).rejects.toMatchObject({
+        code: InvalidPixResponseCode.GATEWAY_REFERENCE_MISMATCH,
+      });
+
+      expect(warnSpy).toHaveBeenCalledWith(
+        "Payment gateway response rejected during synchronization",
+        {
+          paymentId: "payment-1",
+          code: InvalidPixResponseCode.GATEWAY_REFERENCE_MISMATCH,
+        },
+      );
+      expect(JSON.stringify(warnSpy.mock.calls)).not.toContain("remote-reference");
     });
 
     it("should propagate gateway errors", async () => {

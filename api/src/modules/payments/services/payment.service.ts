@@ -14,6 +14,7 @@ import {
 import { JuntosSeFazClient } from "../../../integrations/gateways/juntos-se-faz/juntos-se-faz.client.js";
 import {
   GatewayRequestNotStartedError,
+  InvalidPixResponseCode,
   InvalidPixResponseError,
   parsePixResponse,
   type PixResponse,
@@ -122,19 +123,36 @@ export class PaymentService {
       return payment;
     }
 
-    const response: unknown = await this.gateway.getPix(payment.gatewayPaymentId);
-    const pix = parsePixResponse(response);
+    let pix: PixResponse;
 
-    if (pix.id !== payment.gatewayPaymentId) {
-      throw new InvalidPixResponseError(
-        "Juntos Se Faz returned a different payment ID",
+    try {
+      const response: unknown = await this.gateway.getPix(
+        payment.gatewayPaymentId,
       );
-    }
+      pix = parsePixResponse(response);
 
-    if (pix.reference !== payment.reference) {
-      throw new InvalidPixResponseError(
-        "Juntos Se Faz returned a different payment reference",
-      );
+      if (pix.id !== payment.gatewayPaymentId) {
+        throw new InvalidPixResponseError(
+          "Juntos Se Faz returned a different payment ID",
+          InvalidPixResponseCode.GATEWAY_PAYMENT_ID_MISMATCH,
+        );
+      }
+
+      if (pix.reference !== payment.reference) {
+        throw new InvalidPixResponseError(
+          "Juntos Se Faz returned a different payment reference",
+          InvalidPixResponseCode.GATEWAY_REFERENCE_MISMATCH,
+        );
+      }
+    } catch (error) {
+      if (error instanceof InvalidPixResponseError) {
+        console.warn("Payment gateway response rejected during synchronization", {
+          paymentId: payment.id,
+          code: error.code,
+        });
+      }
+
+      throw error;
     }
 
     return this.dataSource.transaction(async (manager) => {

@@ -26,8 +26,21 @@ export interface PixResponse {
   pix_code?: string;
 }
 
+export const InvalidPixResponseCode = {
+  INVALID_RESPONSE_FORMAT: "invalid_response_format",
+  GATEWAY_PAYMENT_ID_MISMATCH: "gateway_payment_id_mismatch",
+  GATEWAY_REFERENCE_MISMATCH: "gateway_reference_mismatch",
+} as const;
+
+export type InvalidPixResponseCode =
+  (typeof InvalidPixResponseCode)[keyof typeof InvalidPixResponseCode];
+
 export class InvalidPixResponseError extends Error {
-  constructor(message = "Invalid Pix response from Juntos Se Faz") {
+  constructor(
+    message = "Invalid Pix response from Juntos Se Faz",
+    readonly code: InvalidPixResponseCode =
+      InvalidPixResponseCode.INVALID_RESPONSE_FORMAT,
+  ) {
     super(message);
     this.name = "InvalidPixResponseError";
   }
