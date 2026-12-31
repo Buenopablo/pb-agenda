@@ -66,6 +66,7 @@ export function AppointmentScheduler({
   const [dateError, setDateError] = useState("");
   const [payment, setPayment] = useState<Payment | null>(null);
   const [paymentError, setPaymentError] = useState("");
+  const [recoveringPayment, setRecoveringPayment] = useState(false);
   const [checkingPayment, setCheckingPayment] = useState(false);
   const [copySuccess, setCopySuccess] = useState(false);
 
@@ -154,11 +155,9 @@ export function AppointmentScheduler({
       try {
         const createdPayment = await createPayment(createdAppointment.id);
         setPayment(createdPayment);
-      } catch (error) {
+      } catch {
         setPaymentError(
-          error instanceof Error
-            ? error.message
-            : "O agendamento foi realizado, mas não foi possível gerar o Pix.",
+          "Não foi possível confirmar o resultado da solicitação de pagamento. Tente recuperar o pagamento deste agendamento.",
         );
       }
     } catch (error) {
@@ -182,6 +181,24 @@ export function AppointmentScheduler({
       }
     } finally {
       setCreating(false);
+    }
+  }
+
+  async function handleRecoverPayment() {
+    if (!appointment || recoveringPayment || creating) return;
+
+    setRecoveringPayment(true);
+    setPaymentError("");
+
+    try {
+      const recoveredPayment = await createPayment(appointment.id);
+      setPayment(recoveredPayment);
+    } catch {
+      setPaymentError(
+        "Ainda não foi possível confirmar o resultado da solicitação de pagamento. Tente novamente mais tarde.",
+      );
+    } finally {
+      setRecoveringPayment(false);
     }
   }
 
@@ -330,10 +347,24 @@ export function AppointmentScheduler({
               </button>
             </>
           ) : (
-            <p className="mt-3 text-sm text-pb-text/70">
-              O agendamento foi registrado, mas o pagamento Pix não está
-              disponível neste momento.
-            </p>
+            <>
+              <p className="mt-3 text-sm text-pb-text/70">
+                O agendamento foi registrado, mas não foi possível confirmar o
+                resultado da solicitação de pagamento.
+              </p>
+              <button
+                type="button"
+                onClick={handleRecoverPayment}
+                disabled={creating || recoveringPayment}
+                className="mt-3 w-full rounded-lg bg-pb-green px-4 py-3 font-semibold text-white transition hover:bg-pb-green-dark disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {creating
+                  ? "Solicitando pagamento..."
+                  : recoveringPayment
+                    ? "Recuperando pagamento..."
+                    : "Tentar recuperar pagamento"}
+              </button>
+            </>
           )}
 
           {paymentError && (
@@ -345,9 +376,12 @@ export function AppointmentScheduler({
         <button
           type="button"
           onClick={onNewAppointment}
-          className="mt-6 w-full rounded-lg bg-pb-green px-6 py-3 font-semibold text-white transition hover:bg-pb-green-dark"
+          disabled={creating || recoveringPayment}
+          className="mt-6 w-full rounded-lg bg-pb-green px-6 py-3 font-semibold text-white transition hover:bg-pb-green-dark disabled:cursor-not-allowed disabled:opacity-50"
         >
-          Fazer novo agendamento
+          {creating || recoveringPayment
+            ? "Aguarde a solicitação de pagamento..."
+            : "Fazer novo agendamento"}
         </button>
       </div>
     );
