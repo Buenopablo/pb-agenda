@@ -37,6 +37,16 @@ const paymentStatusByGatewayStatus: Record<GatewayPaymentStatus, PaymentStatus> 
   failed: PaymentStatus.FAILED,
 };
 
+const terminalPaymentStatuses = new Set<PaymentStatus>([
+  PaymentStatus.APPROVED,
+  PaymentStatus.DECLINED,
+  PaymentStatus.CANCELLED,
+  PaymentStatus.FAILED,
+]);
+
+const INACTIVE_APPOINTMENT_PAYMENT_ERROR =
+  "Appointment is not available for payment";
+
 function appointmentStatusByGatewayStatus(
   status: GatewayPaymentStatus,
 ): AppointmentStatus {
@@ -131,7 +141,6 @@ export class PaymentService {
       const appointmentRepository = manager.getRepository(Appointment);
       const currentPayment = await paymentRepository.findOne({
         where: { id: payment.id },
-        relations: { appointment: true },
         lock: { mode: "pessimistic_write" },
       });
 
@@ -139,18 +148,69 @@ export class PaymentService {
         return null;
       }
 
+      const currentAppointment = await appointmentRepository.findOne({
+        where: { id: payment.appointment.id },
+        lock: { mode: "pessimistic_write" },
+      });
+
+      if (!currentAppointment) {
+        return null;
+      }
+
+      currentPayment.appointment = currentAppointment;
+
       currentPayment.gatewayStatus = pix.status;
       currentPayment.pixCode = pix.pix_code ?? currentPayment.pixCode;
       currentPayment.simulated = pix.simulated;
 
       if (currentPayment.status === PaymentStatus.APPROVED) {
-        // A gateway response cannot undo a previously persisted approval.
-        currentPayment.appointment.status = AppointmentStatus.CONFIRMED;
+        // An approval cannot regress, and synchronization cannot reopen a closed appointment.
+        if (
+          currentPayment.appointment.status !== AppointmentStatus.CANCELLED &&
+          currentPayment.appointment.status !== AppointmentStatus.COMPLETED
+        ) {
+          currentPayment.appointment.status = AppointmentStatus.CONFIRMED;
+        }
+      } else if (terminalPaymentStatuses.has(currentPayment.status)) {
+        if (pix.status === "approved") {
+          currentPayment.status = PaymentStatus.APPROVED;
+          if (
+            currentPayment.appointment.status !== AppointmentStatus.COMPLETED
+          ) {
+            currentPayment.appointment.status = AppointmentStatus.CANCELLED;
+          }
+          console.warn(
+            "Gateway approval received after a terminal local payment status; appointment remains closed for manual review",
+            {
+              paymentId: currentPayment.id,
+              appointmentId: currentPayment.appointment.id,
+            },
+          );
+        } else if (
+          currentPayment.appointment.status !== AppointmentStatus.COMPLETED
+        ) {
+          currentPayment.appointment.status = AppointmentStatus.CANCELLED;
+        }
       } else {
         currentPayment.status = paymentStatusByGatewayStatus[pix.status];
-        currentPayment.appointment.status = appointmentStatusByGatewayStatus(
-          pix.status,
-        );
+        if (
+          currentPayment.appointment.status === AppointmentStatus.CANCELLED ||
+          currentPayment.appointment.status === AppointmentStatus.COMPLETED
+        ) {
+          if (pix.status === "approved") {
+            console.warn(
+              "Gateway approval received for a closed appointment; it remains closed for manual review",
+              {
+                paymentId: currentPayment.id,
+                appointmentId: currentPayment.appointment.id,
+              },
+            );
+          }
+        } else {
+          currentPayment.appointment.status = appointmentStatusByGatewayStatus(
+            pix.status,
+          );
+        }
       }
 
       await appointmentRepository.save(currentPayment.appointment);
@@ -159,26 +219,39 @@ export class PaymentService {
   }
 
   async create(appointmentId: string): Promise<CreatePaymentResult> {
-    const appointmentRepository = this.dataSource.getRepository(Appointment);
-    const appointment = await appointmentRepository.findOne({
-      where: { id: appointmentId },
-    });
-
-    if (!appointment) {
-      throw new Error("Appointment not found");
-    }
-
-    const existingPayment = await this.findByAppointmentId(appointmentId);
-    if (existingPayment) {
-      return { payment: existingPayment, created: false };
-    }
-
     const reference = `PB-AGENDA-${randomUUID()}`;
     let intent: Payment;
+    let createdIntent = false;
 
     try {
       intent = await this.dataSource.transaction(async (manager) => {
+        const appointmentRepository = manager.getRepository(Appointment);
         const paymentRepository = manager.getRepository(Payment);
+        const appointment = await appointmentRepository.findOne({
+          where: { id: appointmentId },
+          lock: { mode: "pessimistic_write" },
+        });
+
+        if (!appointment) {
+          throw new Error("Appointment not found");
+        }
+
+        const existingPayment = await paymentRepository.findOne({
+          where: { appointment: { id: appointmentId } },
+          relations: { appointment: true },
+        });
+
+        if (existingPayment) {
+          return existingPayment;
+        }
+
+        if (
+          appointment.status === AppointmentStatus.CANCELLED ||
+          appointment.status === AppointmentStatus.COMPLETED
+        ) {
+          throw new Error(INACTIVE_APPOINTMENT_PAYMENT_ERROR);
+        }
+
         const payment = paymentRepository.create({
           appointment,
           amount: appointment.price,
@@ -189,7 +262,9 @@ export class PaymentService {
           gatewayStatus: null,
         });
 
-        return paymentRepository.save(payment);
+        const savedPayment = await paymentRepository.save(payment);
+        createdIntent = true;
+        return savedPayment;
       });
     } catch (error) {
       if (!isAppointmentPaymentUniqueViolation(error)) {
@@ -203,6 +278,12 @@ export class PaymentService {
 
       throw error;
     }
+
+    if (!createdIntent) {
+      return { payment: intent, created: false };
+    }
+
+    const appointment = intent.appointment;
 
     let pix: PixResponse;
     try {

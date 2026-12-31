@@ -53,6 +53,23 @@ describe("Payment Routes", () => {
       expect(response.body.message).toBe("Appointment not found");
     });
 
+    it("should return 409 when appointment is cancelled or completed", async () => {
+      jest
+        .spyOn(PaymentService.prototype, "create")
+        .mockRejectedValue(
+          new Error("Appointment is not available for payment"),
+        );
+
+      const response = await request(app)
+        .post("/payments")
+        .send({ appointmentId });
+
+      expect(response.status).toBe(409);
+      expect(response.body.message).toBe(
+        "Appointment is not available for payment",
+      );
+    });
+
     it("should return an existing payment with 200", async () => {
       const payment = {
         id: "payment-existing",

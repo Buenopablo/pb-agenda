@@ -313,6 +313,9 @@ A aplicação permite:
 - Solicitar a sincronização do status com o gateway.
 - Persistir as transações e seus estados no PostgreSQL.
 - Preservar localmente o status `approved`, evitando que uma consulta posterior faça o pagamento retornar para `pending`.
+- Recusar a criação de pagamento para agendamentos cancelados ou concluídos (`409`).
+- Preservar estados terminais de pagamento contra regressão para `pending`.
+- Não reabrir agendamentos cancelados ou concluídos durante a sincronização.
 
 ### Modelagem dos estados de pagamento
 
@@ -324,8 +327,13 @@ gateway também pode ser nulo enquanto existe apenas uma intenção local.
 
 A migration adiciona esses campos sem remover registros e preenche
 `gateway_status` dos pagamentos existentes quando o status atual é compatível.
-Essa alteração prepara o schema; a criação da intenção antes da chamada remota
-e a sincronização com Appointment serão implementadas em uma etapa posterior.
+A intenção local é persistida antes da chamada remota, e os estados de Payment
+e Appointment são sincronizados em transação.
+
+Se a gateway informar uma aprovação depois de o Payment ter sido marcado como
+recusado, cancelado ou falho, o Payment passa a `approved`, mas o Appointment
+permanece fechado e a API registra um aviso para revisão manual. A sincronização
+não reabre horários que já foram liberados.
 
 As transações nesse ambiente são simuladas e não representam pagamentos reais.
 

@@ -152,6 +152,10 @@ describe("PaymentService", () => {
       pix_code: "new-pix-code",
     };
 
+    beforeEach(() => {
+      mockAppointmentRepository.findOne.mockResolvedValue(payment.appointment);
+    });
+
     it("should return null when payment does not exist", async () => {
       mockPaymentRepository.findOne.mockResolvedValue(null);
 
@@ -182,6 +186,14 @@ describe("PaymentService", () => {
       expect(result.pixCode).toBe("new-pix-code");
       expect(result.simulated).toBe(true);
       expect(mockPaymentRepository.save).toHaveBeenCalledWith(result);
+      expect(mockPaymentRepository.findOne).toHaveBeenNthCalledWith(2, {
+        where: { id: "payment-1" },
+        lock: { mode: "pessimistic_write" },
+      });
+      expect(mockAppointmentRepository.findOne).toHaveBeenCalledWith({
+        where: { id: "appointment-1" },
+        lock: { mode: "pessimistic_write" },
+      });
     });
 
     it("should preserve existing Pix code when gateway does not return one", async () => {
@@ -289,6 +301,7 @@ describe("PaymentService", () => {
 
       expect(mockAppointmentRepository.findOne).toHaveBeenCalledWith({
         where: { id: "appointment-1" },
+        lock: { mode: "pessimistic_write" },
       });
 
       expect(mockPaymentRepository.findOne).toHaveBeenCalledWith({

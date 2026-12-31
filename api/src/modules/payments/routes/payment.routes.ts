@@ -36,6 +36,8 @@ const paymentController = new PaymentController();
  *         description: Dados de pagamento inválidos.
  *       404:
  *         description: Agendamento não encontrado.
+ *       409:
+ *         description: Agendamento cancelado ou concluído não aceita pagamento.
  *       500:
  *         description: Erro interno do servidor.
  */

@@ -1,5 +1,6 @@
 import {
   afterAll,
+  afterEach,
   beforeAll,
   beforeEach,
   describe,
@@ -209,6 +210,10 @@ describe("PaymentService integration", () => {
     );
   });
 
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
   afterAll(async () => {
     if (TestDataSource.isInitialized) {
       await TestDataSource.destroy();
@@ -251,6 +256,45 @@ describe("PaymentService integration", () => {
     expect(savedPayment?.pixCode).toBe(gatewayResponse.pix_code);
     expect(savedPayment?.status).toBe(PaymentStatus.PENDING);
     expect(savedPayment?.simulated).toBe(true);
+  });
+
+  it.each([
+    AppointmentStatus.CANCELLED,
+    AppointmentStatus.COMPLETED,
+  ] as const)(
+    "rejects payment creation for an appointment with status %s",
+    async (status) => {
+      const appointmentRepository = TestDataSource.getRepository(Appointment);
+      await appointmentRepository.update(appointment.id, { status });
+      const gateway = createGateway();
+      const paymentService = new PaymentService(TestDataSource, gateway);
+
+      await expect(paymentService.create(appointment.id)).rejects.toThrow(
+        "Appointment is not available for payment",
+      );
+
+      expect(gateway.createPix).not.toHaveBeenCalled();
+      expect(await TestDataSource.getRepository(Payment).count()).toBe(0);
+      expect(
+        (await appointmentRepository.findOneBy({ id: appointment.id }))?.status,
+      ).toBe(status);
+    },
+  );
+
+  it("returns an existing payment for a cancelled appointment without calling the gateway again", async () => {
+    const gateway = createGateway();
+    const paymentService = new PaymentService(TestDataSource, gateway);
+    const original = await paymentService.create(appointment.id);
+    await TestDataSource.getRepository(Appointment).update(appointment.id, {
+      status: AppointmentStatus.CANCELLED,
+    });
+
+    const repeated = await paymentService.create(appointment.id);
+
+    expect(repeated.created).toBe(false);
+    expect(repeated.payment.id).toBe(original.payment.id);
+    expect(gateway.createPix).toHaveBeenCalledTimes(1);
+    expect(await TestDataSource.getRepository(Payment).count()).toBe(1);
   });
 
   it("persists a creating intent before calling createPix", async () => {
@@ -968,4 +1012,92 @@ describe("PaymentService integration", () => {
       expect(savedAppointment?.status).toBe(AppointmentStatus.CONFIRMED);
     },
   );
+
+  it.each([
+    [PaymentStatus.DECLINED, "declined"],
+    [PaymentStatus.CANCELLED, "cancelled"],
+    [PaymentStatus.FAILED, "failed"],
+  ] as const)(
+    "preserves terminal Payment %s when the gateway later reports pending",
+    async (terminalStatus, terminalGatewayStatus) => {
+      const gateway = createGateway();
+      const paymentService = new PaymentService(TestDataSource, gateway);
+      const payment = (await paymentService.create(appointment.id)).payment;
+      payment.status = terminalStatus;
+      payment.gatewayStatus = terminalGatewayStatus;
+      payment.appointment.status = AppointmentStatus.CANCELLED;
+      await TestDataSource.getRepository(Appointment).save(payment.appointment);
+      await TestDataSource.getRepository(Payment).save(payment);
+
+      gateway.getPix.mockResolvedValue(
+        createPixResponse({
+          id: payment.gatewayPaymentId ?? "missing-gateway-id",
+          reference: payment.reference,
+          status: "pending",
+        }),
+      );
+
+      const synchronized = await paymentService.syncStatus(payment.id);
+      const savedAppointment = await TestDataSource.getRepository(
+        Appointment,
+      ).findOneBy({ id: appointment.id });
+
+      expect(synchronized?.status).toBe(terminalStatus);
+      expect(synchronized?.gatewayStatus).toBe("pending");
+      expect(savedAppointment?.status).toBe(AppointmentStatus.CANCELLED);
+    },
+  );
+
+  it("does not reopen a cancelled appointment when a pending response arrives", async () => {
+    const gateway = createGateway();
+    const paymentService = new PaymentService(TestDataSource, gateway);
+    const payment = (await paymentService.create(appointment.id)).payment;
+    await TestDataSource.getRepository(Appointment).update(appointment.id, {
+      status: AppointmentStatus.CANCELLED,
+    });
+    gateway.getPix.mockResolvedValue(
+      createPixResponse({
+        id: payment.gatewayPaymentId ?? "missing-gateway-id",
+        reference: payment.reference,
+        status: "pending",
+      }),
+    );
+
+    const synchronized = await paymentService.syncStatus(payment.id);
+    const savedAppointment = await TestDataSource.getRepository(
+      Appointment,
+    ).findOneBy({ id: appointment.id });
+
+    expect(synchronized?.status).toBe(PaymentStatus.PENDING);
+    expect(savedAppointment?.status).toBe(AppointmentStatus.CANCELLED);
+  });
+
+  it("records a late gateway approval but keeps the cancelled appointment closed", async () => {
+    const gateway = createGateway();
+    const paymentService = new PaymentService(TestDataSource, gateway);
+    const payment = (await paymentService.create(appointment.id)).payment;
+    payment.status = PaymentStatus.DECLINED;
+    payment.gatewayStatus = "declined";
+    payment.appointment.status = AppointmentStatus.CANCELLED;
+    await TestDataSource.getRepository(Appointment).save(payment.appointment);
+    await TestDataSource.getRepository(Payment).save(payment);
+    jest.spyOn(console, "warn").mockImplementation(() => {});
+    gateway.getPix.mockResolvedValue(
+      createPixResponse({
+        id: payment.gatewayPaymentId ?? "missing-gateway-id",
+        reference: payment.reference,
+        status: "approved",
+      }),
+    );
+
+    const synchronized = await paymentService.syncStatus(payment.id);
+    const savedAppointment = await TestDataSource.getRepository(
+      Appointment,
+    ).findOneBy({ id: appointment.id });
+
+    expect(synchronized?.status).toBe(PaymentStatus.APPROVED);
+    expect(synchronized?.gatewayStatus).toBe("approved");
+    expect(savedAppointment?.status).toBe(AppointmentStatus.CANCELLED);
+    expect(console.warn).toHaveBeenCalledTimes(1);
+  });
 });

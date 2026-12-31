@@ -84,6 +84,12 @@ export class PaymentController {
             message: error.message,
           });
         }
+
+        if (error.message === "Appointment is not available for payment") {
+          return res.status(409).json({
+            message: error.message,
+          });
+        }
       }
 
       console.error("Error creating payment:", error);
