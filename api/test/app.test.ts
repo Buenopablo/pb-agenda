@@ -11,4 +11,15 @@ describe("Health Check", () => {
       message: "PB Agenda API is running",
     });
   });
+
+  it("returns a generic JSON response for malformed JSON", async () => {
+    const response = await request(app)
+      .post("/payments")
+      .set("Content-Type", "application/json")
+      .send('{ "appointmentId": ');
+
+    expect(response.status).toBe(400);
+    expect(response.body).toEqual({ message: "Invalid request body" });
+    expect(response.text).not.toContain("SyntaxError");
+  });
 });

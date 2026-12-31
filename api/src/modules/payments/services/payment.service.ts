@@ -18,6 +18,7 @@ import {
   parsePixResponse,
   type PixResponse,
 } from "../../../integrations/gateways/juntos-se-faz/juntos-se-faz.types.js";
+import { summarizeError } from "../../../shared/errors/safe-error-summary.js";
 
 type PaymentGateway = Pick<JuntosSeFazClient, "createPix" | "getPix">;
 
@@ -308,6 +309,11 @@ export class PaymentService {
           created: true,
         };
       }
+
+      console.warn("Pix creation result is unknown", {
+        paymentId: intent.id,
+        ...summarizeError(error),
+      });
 
       intent.status = PaymentStatus.UNKNOWN;
       intent.gatewayStatus = null;

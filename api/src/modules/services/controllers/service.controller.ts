@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { ServiceService } from "../services/service.service.js";
 import { createServiceSchema } from "../schemas/service.schema.js";
 import type { Service } from "../entities/service.entity.js";
+import { summarizeError } from "../../../shared/errors/safe-error-summary.js";
 
 function toServiceResponse(service: Service) {
   return {
@@ -22,7 +23,7 @@ export class ServiceController {
 
       return res.status(200).json(services.map(toServiceResponse));
     } catch (error) {
-      console.error("Error fetching services:", error);
+      console.error("Service list failed", summarizeError(error));
 
       return res.status(500).json({
         message: "Internal server error",
@@ -31,9 +32,9 @@ export class ServiceController {
   }
 
   async findById(req: Request, res: Response): Promise<Response> {
-    try {
-      const id = String(req.params.id);
+    const id = String(req.params.id);
 
+    try {
       const service = await this.serviceService.findById(id);
 
       if (!service) {
@@ -44,7 +45,10 @@ export class ServiceController {
 
       return res.status(200).json(toServiceResponse(service));
     } catch (error) {
-      console.error("Error fetching service:", error);
+      console.error("Service lookup failed", {
+        serviceId: id,
+        ...summarizeError(error),
+      });
 
       return res.status(500).json({
         message: "Internal server error",
@@ -67,7 +71,7 @@ export class ServiceController {
 
       return res.status(201).json(toServiceResponse(service));
     } catch (error) {
-      console.error("Error creating service:", error);
+      console.error("Service creation failed", summarizeError(error));
 
       return res.status(500).json({
         message: "Internal server error",

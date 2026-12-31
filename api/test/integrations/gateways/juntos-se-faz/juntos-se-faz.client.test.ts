@@ -96,7 +96,8 @@ describe("JuntosSeFazClient", () => {
 
     it("should throw an error when the gateway returns a non-success status", async () => {
       const errorResponse = {
-        message: "Payment not found",
+        message: "Sensitive gateway response detail",
+        reference: "private-reference-value",
       };
 
       fetchSpy.mockResolvedValue(
@@ -106,8 +107,15 @@ describe("JuntosSeFazClient", () => {
         }),
       );
 
-      await expect(client.getPix("invalid-id")).rejects.toThrow(
-        `Juntos Se Faz API error: 404 - ${JSON.stringify(errorResponse)}`,
+      const thrownError = await client.getPix("invalid-id").catch((error) => error);
+
+      expect(thrownError).toBeInstanceOf(Error);
+      expect((thrownError as Error).message).toContain("HTTP 404");
+      expect((thrownError as Error).message).not.toContain(
+        "Sensitive gateway response detail",
+      );
+      expect((thrownError as Error).message).not.toContain(
+        "private-reference-value",
       );
     });
 
@@ -191,7 +199,8 @@ describe("JuntosSeFazClient", () => {
 
     it("should throw an error when the gateway returns a non-success status", async () => {
       const errorResponse = {
-        message: "Invalid payment request",
+        message: "Sensitive gateway response detail",
+        reference: "private-reference-value",
       };
 
       fetchSpy.mockResolvedValue(
@@ -201,8 +210,17 @@ describe("JuntosSeFazClient", () => {
         }),
       );
 
-      await expect(client.createPix(requestData)).rejects.toThrow(
-        `Juntos Se Faz API error: 400 - ${JSON.stringify(errorResponse)}`,
+      const thrownError = await client
+        .createPix(requestData)
+        .catch((error) => error);
+
+      expect(thrownError).toBeInstanceOf(Error);
+      expect((thrownError as Error).message).toContain("HTTP 400");
+      expect((thrownError as Error).message).not.toContain(
+        "Sensitive gateway response detail",
+      );
+      expect((thrownError as Error).message).not.toContain(
+        "private-reference-value",
       );
     });
 

@@ -31,9 +31,8 @@ export class JuntosSeFazClient {
     });
 
     if (!response.ok) {
-      const result: unknown = await response.json().catch(() => null);
       throw new Error(
-        `Juntos Se Faz API error: ${response.status} - ${JSON.stringify(result)}`,
+        `Juntos Se Faz request failed with HTTP ${response.status}`,
       );
     }
 
@@ -54,9 +53,8 @@ export class JuntosSeFazClient {
     });
 
     if (!response.ok) {
-      const result: unknown = await response.json().catch(() => null);
       throw new Error(
-        `Juntos Se Faz API error: ${response.status} - ${JSON.stringify(result)}`,
+        `Juntos Se Faz request failed with HTTP ${response.status}`,
       );
     }
 

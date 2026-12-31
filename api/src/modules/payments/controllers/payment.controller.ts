@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { PaymentService } from "../services/payment.service.js";
 import { createPaymentSchema } from "../schemas/payment.schema.js";
 import type { Payment } from "../entities/payment.entity.js";
+import { summarizeError } from "../../../shared/errors/safe-error-summary.js";
 
 function toPaymentResponse(payment: Payment) {
   return {
@@ -24,9 +25,9 @@ export class PaymentController {
   private paymentService = new PaymentService();
 
   async findById(req: Request, res: Response): Promise<Response> {
-    try {
-      const id = String(req.params.id);
+    const id = String(req.params.id);
 
+    try {
       const payment = await this.paymentService.findById(id);
 
       if (!payment) {
@@ -37,7 +38,10 @@ export class PaymentController {
 
       return res.status(200).json(toPaymentLookupResponse(payment));
     } catch (error) {
-      console.error("Error fetching payment:", error);
+      console.error("Payment lookup failed", {
+        paymentId: id,
+        ...summarizeError(error),
+      });
 
       return res.status(500).json({
         message: "Internal server error",
@@ -46,9 +50,9 @@ export class PaymentController {
   }
 
   async syncStatus(req: Request, res: Response): Promise<Response> {
-    try {
-      const id = String(req.params.id);
+    const id = String(req.params.id);
 
+    try {
       const payment = await this.paymentService.syncStatus(id);
 
       if (!payment) {
@@ -59,7 +63,10 @@ export class PaymentController {
 
       return res.status(200).json(toPaymentResponse(payment));
     } catch (error) {
-      console.error("Error synchronizing payment status:", error);
+      console.error("Payment status synchronization failed", {
+        paymentId: id,
+        ...summarizeError(error),
+      });
 
       return res.status(502).json({
         message: "Failed to synchronize payment status with gateway",
@@ -68,6 +75,8 @@ export class PaymentController {
   }
 
   async create(req: Request, res: Response): Promise<Response> {
+    let appointmentId: string | undefined;
+
     try {
       const validation = createPaymentSchema.safeParse(req.body);
 
@@ -78,8 +87,9 @@ export class PaymentController {
         });
       }
 
+      appointmentId = validation.data.appointmentId;
       const result = await this.paymentService.create(
-        validation.data.appointmentId,
+        appointmentId,
       );
 
       return res
@@ -100,7 +110,10 @@ export class PaymentController {
         }
       }
 
-      console.error("Error creating payment:", error);
+      console.error("Payment creation failed", {
+        ...(appointmentId ? { appointmentId } : {}),
+        ...summarizeError(error),
+      });
 
       return res.status(500).json({
         message: "Internal server error",

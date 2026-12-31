@@ -5,6 +5,7 @@ import {
   createAppointmentSchema,
 } from "../schemas/appointment.schema.js";
 import type { Appointment } from "../entities/appointment.entity.js";
+import { summarizeError } from "../../../shared/errors/safe-error-summary.js";
 
 function toAppointmentResponse(appointment: Appointment) {
   return {
@@ -28,15 +29,15 @@ export class AppointmentController {
         .status(200)
         .json(appointments.map(toAppointmentLookupResponse));
     } catch (error) {
-      console.error("Error listing appointments:", error);
+      console.error("Appointment list failed", summarizeError(error));
       return res.status(500).json({ message: "Internal server error" });
     }
   }
 
   async findById(req: Request, res: Response) {
-    try {
-      const id = String(req.params.id);
+    const id = String(req.params.id);
 
+    try {
       const appointment = await appointmentService.findById(id);
 
       if (!appointment) {
@@ -45,7 +46,10 @@ export class AppointmentController {
 
       return res.status(200).json(toAppointmentLookupResponse(appointment));
     } catch (error) {
-      console.error("Error finding appointment:", error);
+      console.error("Appointment lookup failed", {
+        appointmentId: id,
+        ...summarizeError(error),
+      });
       return res.status(500).json({ message: "Internal server error" });
     }
   }
@@ -70,7 +74,10 @@ export class AppointmentController {
         return res.status(404).json({ message: error.message });
       }
 
-      console.error("Error checking appointment availability:", error);
+      console.error("Appointment availability lookup failed", {
+        serviceId: validation.data.serviceId,
+        ...summarizeError(error),
+      });
       return res.status(500).json({ message: "Internal server error" });
     }
   }
@@ -113,7 +120,7 @@ export class AppointmentController {
         }
       }
 
-      console.error("Error creating appointment:", error);
+      console.error("Appointment creation failed", summarizeError(error));
       return res.status(500).json({ message: "Internal server error" });
     }
   }

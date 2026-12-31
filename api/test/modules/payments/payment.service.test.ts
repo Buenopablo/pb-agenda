@@ -363,10 +363,15 @@ describe("PaymentService", () => {
     });
 
     it("should persist unknown after a gateway communication error", async () => {
+      const warnSpy = jest
+        .spyOn(console, "warn")
+        .mockImplementation(() => {});
       getRepositorySpy.mockReturnValueOnce(mockAppointmentRepository as never);
       mockAppointmentRepository.findOne.mockResolvedValue(appointment);
       mockPaymentRepository.findOne.mockResolvedValue(null);
-      mockGateway.createPix.mockRejectedValue(new Error("Gateway unavailable"));
+      mockGateway.createPix.mockRejectedValue(
+        new Error("Gateway failure with private-reference and pix-secret"),
+      );
       mockPaymentRepository.create.mockImplementation((fields) => ({
         ...fields,
         id: "payment-1",
@@ -379,6 +384,14 @@ describe("PaymentService", () => {
       expect(result.payment.gatewayPaymentId).toBeNull();
       expect(result.payment.gatewayStatus).toBeNull();
       expect(mockPaymentRepository.save).toHaveBeenCalledTimes(2);
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      expect(warnSpy.mock.calls[0]?.[1]).toEqual(
+        expect.objectContaining({ paymentId: "payment-1", errorType: "Error" }),
+      );
+      expect(JSON.stringify(warnSpy.mock.calls)).not.toContain(
+        "private-reference",
+      );
+      expect(JSON.stringify(warnSpy.mock.calls)).not.toContain("pix-secret");
     });
 
     it("does not classify unexpected database errors as duplicate payments", async () => {

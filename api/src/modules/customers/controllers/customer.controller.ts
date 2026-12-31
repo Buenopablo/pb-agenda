@@ -4,6 +4,7 @@ import { createCustomerSchema } from "../schemas/customer.schema.js";
 
 import { QueryFailedError } from "typeorm";
 import type { Customer } from "../entities/customer.entity.js";
+import { summarizeError } from "../../../shared/errors/safe-error-summary.js";
 
 function toCustomerCreatedResponse(customer: Customer) {
   return {
@@ -26,7 +27,7 @@ export class CustomerController {
 
       return res.status(200).json(customers.map(toCustomerLookupResponse));
     } catch (error) {
-      console.error("Error fetching customers:", error);
+      console.error("Customer list failed", summarizeError(error));
 
       return res.status(500).json({
         message: "Internal server error",
@@ -35,9 +36,9 @@ export class CustomerController {
   }
 
   async findById(req: Request, res: Response): Promise<Response> {
-    try {
-      const id = String(req.params.id);
+    const id = String(req.params.id);
 
+    try {
       const customer = await this.customerService.findById(id);
 
       if (!customer) {
@@ -48,7 +49,10 @@ export class CustomerController {
 
       return res.status(200).json(toCustomerLookupResponse(customer));
     } catch (error) {
-      console.error("Error fetching customer:", error);
+      console.error("Customer lookup failed", {
+        customerId: id,
+        ...summarizeError(error),
+      });
 
       return res.status(500).json({
         message: "Internal server error",
@@ -71,7 +75,7 @@ export class CustomerController {
 
       return res.status(201).json(toCustomerCreatedResponse(customer));
     } catch (error) {
-      console.error("Error creating customer:", error);
+      console.error("Customer creation failed", summarizeError(error));
 
       if (
         error instanceof QueryFailedError &&

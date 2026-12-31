@@ -7,6 +7,7 @@ import { customerRoutes } from "./modules/customers/routes/customer.routes.js";
 import { appointmentRoutes } from "./modules/appointments/routes/appointment.routes.js";
 import { paymentRoutes } from "./modules/payments/routes/payment.routes.js";
 import { swaggerSpec } from "./config/swagger.js";
+import { summarizeError } from "./shared/errors/safe-error-summary.js";
 
 const app = express();
 
@@ -68,5 +69,28 @@ app.use("/services", serviceRoutes);
 app.use("/customers", customerRoutes);
 app.use("/appointments", appointmentRoutes);
 app.use("/payments", paymentRoutes);
+
+app.use((error: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+  if (res.headersSent) {
+    return next(error);
+  }
+
+  const errorType =
+    typeof error === "object" && error !== null && "type" in error
+      ? error.type
+      : undefined;
+  const status =
+    errorType === "entity.parse.failed"
+      ? 400
+      : errorType === "entity.too.large"
+        ? 413
+        : 500;
+
+  console.error("Unhandled API error", summarizeError(error));
+
+  return res.status(status).json({
+    message: status === 500 ? "Internal server error" : "Invalid request body",
+  });
+});
 
 export { app };
