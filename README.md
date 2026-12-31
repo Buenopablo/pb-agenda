@@ -522,23 +522,16 @@ pnpm --filter web build
 - [x] Documentação inicial do frontend.
 - [x] Revisão inicial do arquivo `.env.example`.
 
-## Uso de Inteligência Artificial
+### Uso de inteligência artificial
 
-Durante o desenvolvimento do projeto, foram utilizadas ferramentas de Inteligência Artificial como apoio ao processo de desenvolvimento, principalmente o ChatGPT.
+Durante o desenvolvimento do PB Agenda, foram utilizadas ferramentas de inteligência artificial como apoio ao processo de desenvolvimento:
 
-A ferramenta foi utilizada para:
+- **OpenAI Codex:** utilizado como apoio na implementação de funcionalidades, análise e revisão de código, identificação de problemas e sugestões de melhorias.
+- **GitHub Copilot:** utilizado como auxílio na escrita de código, implementação de funcionalidades e sugestões durante o desenvolvimento.
 
-- Apoiar a análise de requisitos e o planejamento das etapas de desenvolvimento.
-- Auxiliar na organização da arquitetura e na separação de responsabilidades entre os módulos.
-- Esclarecer dúvidas sobre TypeScript, Express, TypeORM, PostgreSQL e integração com APIs externas.
-- Apoiar a implementação e revisão de testes automatizados com Jest e Supertest.
-- Auxiliar na análise de erros e problemas encontrados durante o desenvolvimento.
-- Revisar a documentação e melhorar a organização do README.
-- Apoiar a criação de elementos visuais ilustrativos para o frontend.
+As ferramentas auxiliaram em atividades de implementação, depuração, revisão e melhoria do código. As sugestões geradas foram analisadas e validadas durante o desenvolvimento, com execução de testes automatizados e verificações manuais.
 
-As sugestões fornecidas pela ferramenta foram analisadas e adaptadas conforme as necessidades do projeto. As implementações foram executadas, testadas e validadas durante o desenvolvimento.
-
-A utilização da Inteligência Artificial ocorreu como ferramenta de apoio, mantendo a responsabilidade pelas decisões técnicas, implementação e validação do projeto.
+A responsabilidade pelas decisões técnicas, validação das implementações e integração das funcionalidades permaneceu com o desenvolvedor.
 
 ## Licença
 
