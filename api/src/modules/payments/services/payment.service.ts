@@ -1,12 +1,76 @@
 import { randomUUID } from "node:crypto";
-import type { DataSource } from "typeorm";
+import { QueryFailedError, type DataSource } from "typeorm";
 
 import { AppDataSource } from "../../../database/data-source.js";
-import { Appointment } from "../../appointments/entities/appointment.entity.js";
-import { Payment, PaymentStatus } from "../entities/payment.entity.js";
+import {
+  Appointment,
+  AppointmentStatus,
+} from "../../appointments/entities/appointment.entity.js";
+import {
+  Payment,
+  PaymentStatus,
+  type GatewayPaymentStatus,
+} from "../entities/payment.entity.js";
 import { JuntosSeFazClient } from "../../../integrations/gateways/juntos-se-faz/juntos-se-faz.client.js";
+import {
+  GatewayRequestNotStartedError,
+  InvalidPixResponseError,
+  parsePixResponse,
+  type PixResponse,
+} from "../../../integrations/gateways/juntos-se-faz/juntos-se-faz.types.js";
 
 type PaymentGateway = Pick<JuntosSeFazClient, "createPix" | "getPix">;
+
+export interface CreatePaymentResult {
+  payment: Payment;
+  created: boolean;
+}
+
+const APPOINTMENT_PAYMENT_UNIQUE_CONSTRAINT =
+  "REL_9f49987820da519f855d04c82b";
+
+const paymentStatusByGatewayStatus: Record<GatewayPaymentStatus, PaymentStatus> = {
+  pending: PaymentStatus.PENDING,
+  approved: PaymentStatus.APPROVED,
+  declined: PaymentStatus.DECLINED,
+  cancelled: PaymentStatus.CANCELLED,
+  failed: PaymentStatus.FAILED,
+};
+
+function appointmentStatusByGatewayStatus(
+  status: GatewayPaymentStatus,
+): AppointmentStatus {
+  switch (status) {
+    case "approved":
+      return AppointmentStatus.CONFIRMED;
+    case "declined":
+    case "cancelled":
+    case "failed":
+      return AppointmentStatus.CANCELLED;
+    case "pending":
+      return AppointmentStatus.PENDING;
+    default:
+      throw new Error("Unsupported gateway payment status");
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function isAppointmentPaymentUniqueViolation(error: unknown): boolean {
+  if (!(error instanceof QueryFailedError)) {
+    return false;
+  }
+
+  const driverError: unknown = error.driverError;
+
+  return (
+    isRecord(driverError) &&
+    driverError.code === "23505" &&
+    driverError.constraint === APPOINTMENT_PAYMENT_UNIQUE_CONSTRAINT
+  );
+}
 
 export class PaymentService {
   private repository;
@@ -47,22 +111,55 @@ export class PaymentService {
       return payment;
     }
 
-    const pix = await this.gateway.getPix(payment.gatewayPaymentId);
+    const response: unknown = await this.gateway.getPix(payment.gatewayPaymentId);
+    const pix = parsePixResponse(response);
 
-    // Um pagamento aprovado não pode voltar para pendente.
-    if (payment.status !== "approved") {
-      payment.status = pix.status as PaymentStatus;
+    if (pix.id !== payment.gatewayPaymentId) {
+      throw new InvalidPixResponseError(
+        "Juntos Se Faz returned a different payment ID",
+      );
     }
 
-    payment.pixCode = pix.pix_code ?? payment.pixCode;
-    payment.simulated = pix.simulated;
+    if (pix.reference !== payment.reference) {
+      throw new InvalidPixResponseError(
+        "Juntos Se Faz returned a different payment reference",
+      );
+    }
 
-    return this.repository.save(payment);
+    return this.dataSource.transaction(async (manager) => {
+      const paymentRepository = manager.getRepository(Payment);
+      const appointmentRepository = manager.getRepository(Appointment);
+      const currentPayment = await paymentRepository.findOne({
+        where: { id: payment.id },
+        relations: { appointment: true },
+        lock: { mode: "pessimistic_write" },
+      });
+
+      if (!currentPayment) {
+        return null;
+      }
+
+      currentPayment.gatewayStatus = pix.status;
+      currentPayment.pixCode = pix.pix_code ?? currentPayment.pixCode;
+      currentPayment.simulated = pix.simulated;
+
+      if (currentPayment.status === PaymentStatus.APPROVED) {
+        // A gateway response cannot undo a previously persisted approval.
+        currentPayment.appointment.status = AppointmentStatus.CONFIRMED;
+      } else {
+        currentPayment.status = paymentStatusByGatewayStatus[pix.status];
+        currentPayment.appointment.status = appointmentStatusByGatewayStatus(
+          pix.status,
+        );
+      }
+
+      await appointmentRepository.save(currentPayment.appointment);
+      return paymentRepository.save(currentPayment);
+    });
   }
 
-  async create(appointmentId: string): Promise<Payment> {
+  async create(appointmentId: string): Promise<CreatePaymentResult> {
     const appointmentRepository = this.dataSource.getRepository(Appointment);
-
     const appointment = await appointmentRepository.findOne({
       where: { id: appointmentId },
     });
@@ -71,34 +168,128 @@ export class PaymentService {
       throw new Error("Appointment not found");
     }
 
-    const existingPayment = await this.repository.findOne({
-      where: { appointment: { id: appointmentId } },
-    });
-
+    const existingPayment = await this.findByAppointmentId(appointmentId);
     if (existingPayment) {
-      throw new Error("Payment already exists for this appointment");
+      return { payment: existingPayment, created: false };
     }
 
     const reference = `PB-AGENDA-${randomUUID()}`;
+    let intent: Payment;
 
-    const pix = await this.gateway.createPix({
-      amount: Number(appointment.price),
-      currency: "BRL",
-      reference,
-      method: "pix",
-      description: `Pagamento do agendamento ${appointment.id}`,
+    try {
+      intent = await this.dataSource.transaction(async (manager) => {
+        const paymentRepository = manager.getRepository(Payment);
+        const payment = paymentRepository.create({
+          appointment,
+          amount: appointment.price,
+          gatewayPaymentId: null,
+          reference,
+          pixCode: null,
+          status: PaymentStatus.CREATING,
+          gatewayStatus: null,
+        });
+
+        return paymentRepository.save(payment);
+      });
+    } catch (error) {
+      if (!isAppointmentPaymentUniqueViolation(error)) {
+        throw error;
+      }
+
+      const payment = await this.findByAppointmentId(appointmentId);
+      if (payment) {
+        return { payment, created: false };
+      }
+
+      throw error;
+    }
+
+    let pix: PixResponse;
+    try {
+      const response: unknown = await this.gateway.createPix({
+        amount: Number(appointment.price),
+        currency: "BRL",
+        reference,
+        method: "pix",
+        description: `Pagamento do agendamento ${appointment.id}`,
+      });
+      pix = parsePixResponse(response);
+
+      if (pix.reference !== reference) {
+        throw new InvalidPixResponseError(
+          "Juntos Se Faz returned a different payment reference",
+        );
+      }
+    } catch (error) {
+      if (error instanceof GatewayRequestNotStartedError) {
+        return {
+          payment: await this.failBeforeGatewayRequest(intent),
+          created: true,
+        };
+      }
+
+      intent.status = PaymentStatus.UNKNOWN;
+      intent.gatewayStatus = null;
+      intent.gatewayPaymentId = null;
+      intent.pixCode = null;
+
+      return {
+        payment: await this.repository.save(intent),
+        created: true,
+      };
+    }
+
+    return {
+      payment: await this.persistGatewayResponse(intent, appointment, pix),
+      created: true,
+    };
+  }
+
+  private async findByAppointmentId(
+    appointmentId: string,
+  ): Promise<Payment | null> {
+    return this.repository.findOne({
+      where: { appointment: { id: appointmentId } },
+      relations: { appointment: true },
     });
+  }
 
-    const payment = this.repository.create({
-      appointment,
-      amount: appointment.price,
-      gatewayPaymentId: pix.id,
-      reference: pix.reference,
-      pixCode: pix.pix_code ?? null,
-      status: pix.status as PaymentStatus,
-      simulated: pix.simulated,
+  private async failBeforeGatewayRequest(intent: Payment): Promise<Payment> {
+    return this.dataSource.transaction(async (manager) => {
+      const paymentRepository = manager.getRepository(Payment);
+      const appointmentRepository = manager.getRepository(Appointment);
+
+      intent.status = PaymentStatus.FAILED;
+      intent.gatewayStatus = null;
+      intent.gatewayPaymentId = null;
+      intent.pixCode = null;
+      intent.appointment.status = AppointmentStatus.CANCELLED;
+
+      await appointmentRepository.save(intent.appointment);
+      return paymentRepository.save(intent);
     });
+  }
 
-    return this.repository.save(payment);
+  private async persistGatewayResponse(
+    intent: Payment,
+    appointment: Appointment,
+    pix: PixResponse,
+  ): Promise<Payment> {
+    return this.dataSource.transaction(async (manager) => {
+      const paymentRepository = manager.getRepository(Payment);
+      const appointmentRepository = manager.getRepository(Appointment);
+
+      intent.gatewayPaymentId = pix.id;
+      intent.reference = pix.reference;
+      intent.pixCode = pix.pix_code ?? null;
+      intent.status = paymentStatusByGatewayStatus[pix.status];
+      intent.gatewayStatus = pix.status;
+      intent.simulated = pix.simulated;
+
+      appointment.status = appointmentStatusByGatewayStatus(pix.status);
+
+      await appointmentRepository.save(appointment);
+      return paymentRepository.save(intent);
+    });
   }
 }

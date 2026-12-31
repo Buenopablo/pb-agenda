@@ -253,6 +253,7 @@ const swaggerOptions: swaggerJsdoc.Options = {
             },
             gatewayPaymentId: {
               type: "string",
+              nullable: true,
               example: "pix_123456",
             },
             reference: {
@@ -266,8 +267,21 @@ const swaggerOptions: swaggerJsdoc.Options = {
             },
             status: {
               type: "string",
-              enum: ["pending", "approved", "declined", "cancelled"],
+              enum: [
+                "creating",
+                "unknown",
+                "pending",
+                "approved",
+                "declined",
+                "cancelled",
+                "failed",
+              ],
               example: "pending",
+            },
+            gatewayStatus: {
+              type: "string",
+              nullable: true,
+              enum: ["pending", "approved", "declined", "cancelled", "failed"],
             },
             simulated: {
               type: "boolean",

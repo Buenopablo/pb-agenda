@@ -21,7 +21,7 @@ describe("Payment Routes", () => {
 
       jest
         .spyOn(PaymentService.prototype, "create")
-        .mockResolvedValue(payment as never);
+        .mockResolvedValue({ payment: payment as never, created: true });
 
       const response = await request(app)
         .post("/payments")
@@ -53,21 +53,23 @@ describe("Payment Routes", () => {
       expect(response.body.message).toBe("Appointment not found");
     });
 
-    it("should return 409 when payment already exists", async () => {
+    it("should return an existing payment with 200", async () => {
+      const payment = {
+        id: "payment-existing",
+        amount: "230.00",
+        status: "unknown",
+      };
+
       jest
         .spyOn(PaymentService.prototype, "create")
-        .mockRejectedValue(
-          new Error("Payment already exists for this appointment"),
-        );
+        .mockResolvedValue({ payment: payment as never, created: false });
 
       const response = await request(app)
         .post("/payments")
         .send({ appointmentId });
 
-      expect(response.status).toBe(409);
-      expect(response.body.message).toBe(
-        "Payment already exists for this appointment",
-      );
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual(payment);
     });
 
     it("should return 500 when an unexpected error occurs", async () => {

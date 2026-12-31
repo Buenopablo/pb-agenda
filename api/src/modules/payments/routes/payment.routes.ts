@@ -12,7 +12,7 @@ const paymentController = new PaymentController();
  *     tags:
  *       - Payments
  *     summary: Criar pagamento via Pix
- *     description: Cria um pagamento Pix para um agendamento existente. Não permite criar mais de um pagamento para o mesmo agendamento.
+ *     description: Cria uma intenção Pix ou retorna a intenção existente sem criar outra cobrança.
  *     requestBody:
  *       required: true
  *       content:
@@ -26,12 +26,16 @@ const paymentController = new PaymentController();
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/Payment'
+ *       200:
+ *         description: Intenção já existente retornada sem chamar a gateway.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Payment'
  *       400:
  *         description: Dados de pagamento inválidos.
  *       404:
  *         description: Agendamento não encontrado.
- *       409:
- *         description: Já existe um pagamento para este agendamento.
  *       500:
  *         description: Erro interno do servidor.
  */

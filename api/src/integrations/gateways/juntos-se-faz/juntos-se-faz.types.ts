@@ -1,4 +1,7 @@
-import type { GatewayPaymentStatus } from "../../../modules/payments/entities/payment.entity.js";
+import {
+  gatewayPaymentStatuses,
+  type GatewayPaymentStatus,
+} from "../../../modules/payments/entities/payment.entity.js";
 
 export type PixStatus = GatewayPaymentStatus;
 
@@ -21,4 +24,71 @@ export interface PixResponse {
   simulated: boolean;
   created_at: string;
   pix_code?: string;
+}
+
+export class InvalidPixResponseError extends Error {
+  constructor(message = "Invalid Pix response from Juntos Se Faz") {
+    super(message);
+    this.name = "InvalidPixResponseError";
+  }
+}
+
+export class GatewayRequestNotStartedError extends Error {
+  constructor(message = "Juntos Se Faz request was not started") {
+    super(message);
+    this.name = "GatewayRequestNotStartedError";
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function parsePixResponse(value: unknown): PixResponse {
+  if (!isRecord(value)) {
+    throw new InvalidPixResponseError();
+  }
+
+  const status = gatewayPaymentStatuses.find(
+    (candidate) => candidate === value.status,
+  );
+
+  if (
+    typeof value.id !== "string" ||
+    value.id.length === 0 ||
+    typeof value.amount !== "number" ||
+    !Number.isFinite(value.amount) ||
+    typeof value.currency !== "string" ||
+    value.currency.length === 0 ||
+    typeof value.reference !== "string" ||
+    value.reference.length === 0 ||
+    value.type !== "pix" ||
+    !status ||
+    typeof value.environment !== "string" ||
+    value.environment.length === 0 ||
+    typeof value.simulated !== "boolean" ||
+    typeof value.created_at !== "string" ||
+    Number.isNaN(Date.parse(value.created_at)) ||
+    (value.pix_code !== undefined && typeof value.pix_code !== "string")
+  ) {
+    throw new InvalidPixResponseError();
+  }
+
+  const result: PixResponse = {
+    id: value.id,
+    amount: value.amount,
+    currency: value.currency,
+    reference: value.reference,
+    type: "pix",
+    status,
+    environment: value.environment,
+    simulated: value.simulated,
+    created_at: value.created_at,
+  };
+
+  if (typeof value.pix_code === "string") {
+    result.pix_code = value.pix_code;
+  }
+
+  return result;
 }

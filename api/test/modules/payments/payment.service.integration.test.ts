@@ -11,7 +11,10 @@ import {
 import { TestDataSource } from "../../database/test-data-source.js";
 import { Customer } from "../../../src/modules/customers/entities/customer.entity.js";
 import { Service } from "../../../src/modules/services/entities/service.entity.js";
-import { Appointment } from "../../../src/modules/appointments/entities/appointment.entity.js";
+import {
+  Appointment,
+  AppointmentStatus,
+} from "../../../src/modules/appointments/entities/appointment.entity.js";
 import {
   gatewayPaymentStatuses,
   Payment,
@@ -22,6 +25,10 @@ import { AddPaymentIntentStates1798736526419 } from "../../../src/database/migra
 import type {
   CreatePixRequest,
   PixResponse,
+} from "../../../src/integrations/gateways/juntos-se-faz/juntos-se-faz.types.js";
+import {
+  GatewayRequestNotStartedError,
+  InvalidPixResponseError,
 } from "../../../src/integrations/gateways/juntos-se-faz/juntos-se-faz.types.js";
 import { randomUUID } from "node:crypto";
 import type { QueryRunner } from "typeorm";
@@ -145,7 +152,10 @@ function createPixResponse(overrides: Partial<PixResponse> = {}): PixResponse {
 function createGateway(initialResponse = createPixResponse()) {
   return {
     createPix: jest.fn(
-      async (_data: CreatePixRequest): Promise<PixResponse> => initialResponse,
+      async (data: CreatePixRequest): Promise<PixResponse> => ({
+        ...initialResponse,
+        reference: data.reference,
+      }),
     ),
     getPix: jest.fn(
       async (_id: string): Promise<PixResponse> => initialResponse,
@@ -210,8 +220,10 @@ describe("PaymentService integration", () => {
     const gateway = createGateway(gatewayResponse);
     const paymentService = new PaymentService(TestDataSource, gateway);
 
-    const payment = await paymentService.create(appointment.id);
+    const result = await paymentService.create(appointment.id);
+    const payment = result.payment;
 
+    expect(result.created).toBe(true);
     expect(gateway.createPix).toHaveBeenCalledTimes(1);
     expect(gateway.createPix).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -235,10 +247,329 @@ describe("PaymentService integration", () => {
     expect(savedPayment?.appointment.id).toBe(appointment.id);
     expect(savedPayment?.amount).toBe("250.00");
     expect(savedPayment?.gatewayPaymentId).toBe(gatewayResponse.id);
-    expect(savedPayment?.reference).toBe(gatewayResponse.reference);
+    expect(savedPayment?.reference).toBe(request.reference);
     expect(savedPayment?.pixCode).toBe(gatewayResponse.pix_code);
     expect(savedPayment?.status).toBe(PaymentStatus.PENDING);
     expect(savedPayment?.simulated).toBe(true);
+  });
+
+  it("persists a creating intent before calling createPix", async () => {
+    const gateway = createGateway();
+    gateway.createPix.mockImplementation(async (request) => {
+      const intent = await TestDataSource.getRepository(Payment).findOne({
+        where: { appointment: { id: appointment.id } },
+      });
+
+      expect(intent).toMatchObject({
+        status: PaymentStatus.CREATING,
+        gatewayStatus: null,
+        gatewayPaymentId: null,
+        pixCode: null,
+        reference: request.reference,
+      });
+
+      return createPixResponse({ reference: request.reference });
+    });
+
+    const paymentService = new PaymentService(TestDataSource, gateway);
+    const result = await paymentService.create(appointment.id);
+
+    expect(result.payment.status).toBe(PaymentStatus.PENDING);
+    expect(gateway.createPix).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    {
+      gatewayStatus: "pending",
+      paymentStatus: PaymentStatus.PENDING,
+      appointmentStatus: AppointmentStatus.PENDING,
+    },
+    {
+      gatewayStatus: "approved",
+      paymentStatus: PaymentStatus.APPROVED,
+      appointmentStatus: AppointmentStatus.CONFIRMED,
+    },
+    {
+      gatewayStatus: "declined",
+      paymentStatus: PaymentStatus.DECLINED,
+      appointmentStatus: AppointmentStatus.CANCELLED,
+    },
+    {
+      gatewayStatus: "cancelled",
+      paymentStatus: PaymentStatus.CANCELLED,
+      appointmentStatus: AppointmentStatus.CANCELLED,
+    },
+    {
+      gatewayStatus: "failed",
+      paymentStatus: PaymentStatus.FAILED,
+      appointmentStatus: AppointmentStatus.CANCELLED,
+    },
+  ] as const)(
+    "persists gateway status $gatewayStatus with the matching appointment state",
+    async ({ gatewayStatus, paymentStatus, appointmentStatus }) => {
+      const gateway = createGateway(
+        createPixResponse({ status: gatewayStatus }),
+      );
+      const paymentService = new PaymentService(TestDataSource, gateway);
+
+      const result = await paymentService.create(appointment.id);
+      const savedAppointment = await TestDataSource.getRepository(
+        Appointment,
+      ).findOneBy({ id: appointment.id });
+
+      expect(result.payment.status).toBe(paymentStatus);
+      expect(result.payment.gatewayStatus).toBe(gatewayStatus);
+      expect(result.payment.gatewayPaymentId).toBe("gateway-payment-123");
+      expect(savedAppointment?.status).toBe(appointmentStatus);
+    },
+  );
+
+  it.each([
+    {
+      gatewayStatus: "pending",
+      paymentStatus: PaymentStatus.PENDING,
+      appointmentStatus: AppointmentStatus.PENDING,
+    },
+    {
+      gatewayStatus: "approved",
+      paymentStatus: PaymentStatus.APPROVED,
+      appointmentStatus: AppointmentStatus.CONFIRMED,
+    },
+    {
+      gatewayStatus: "declined",
+      paymentStatus: PaymentStatus.DECLINED,
+      appointmentStatus: AppointmentStatus.CANCELLED,
+    },
+    {
+      gatewayStatus: "cancelled",
+      paymentStatus: PaymentStatus.CANCELLED,
+      appointmentStatus: AppointmentStatus.CANCELLED,
+    },
+    {
+      gatewayStatus: "failed",
+      paymentStatus: PaymentStatus.FAILED,
+      appointmentStatus: AppointmentStatus.CANCELLED,
+    },
+  ] as const)(
+    "synchronizes gateway status $gatewayStatus to Payment and Appointment atomically",
+    async ({ gatewayStatus, paymentStatus, appointmentStatus }) => {
+      const gateway = createGateway();
+      const paymentService = new PaymentService(TestDataSource, gateway);
+      const payment = (await paymentService.create(appointment.id)).payment;
+
+      gateway.getPix.mockResolvedValue(
+        createPixResponse({
+          id: payment.gatewayPaymentId ?? "missing-gateway-id",
+          reference: payment.reference,
+          status: gatewayStatus,
+        }),
+      );
+
+      const synchronizedPayment = await paymentService.syncStatus(payment.id);
+      const savedAppointment = await TestDataSource.getRepository(
+        Appointment,
+      ).findOneBy({ id: appointment.id });
+
+      expect(synchronizedPayment?.status).toBe(paymentStatus);
+      expect(synchronizedPayment?.gatewayStatus).toBe(gatewayStatus);
+      expect(savedAppointment?.status).toBe(appointmentStatus);
+    },
+  );
+
+  it.each([
+    ["timeout", new Error("Gateway timeout")],
+    ["network failure", new Error("Connection reset")],
+    ["inconclusive HTTP error", new Error("Juntos Se Faz API error: 502")],
+    ["invalid JSON", new SyntaxError("Unexpected token")],
+  ])("keeps an ambiguous %s result as unknown and prevents another call", async (_name, error) => {
+    const gateway = createGateway();
+    gateway.createPix.mockRejectedValue(error);
+    const paymentService = new PaymentService(TestDataSource, gateway);
+
+    const result = await paymentService.create(appointment.id);
+    const savedAppointment = await TestDataSource.getRepository(
+      Appointment,
+    ).findOneBy({ id: appointment.id });
+    const repeatedResult = await paymentService.create(appointment.id);
+
+    expect(result.payment.status).toBe(PaymentStatus.UNKNOWN);
+    expect(result.payment.gatewayStatus).toBeNull();
+    expect(result.payment.gatewayPaymentId).toBeNull();
+    expect(savedAppointment?.status).toBe(AppointmentStatus.PENDING);
+    expect(repeatedResult.payment.id).toBe(result.payment.id);
+    expect(repeatedResult.created).toBe(false);
+    expect(gateway.createPix).toHaveBeenCalledTimes(1);
+  });
+
+  it("stores an invalid gateway response as unknown", async () => {
+    const gateway = createGateway();
+    gateway.createPix.mockResolvedValue(
+      createPixResponse({ status: "processing" } as never),
+    );
+    const paymentService = new PaymentService(TestDataSource, gateway);
+
+    const result = await paymentService.create(appointment.id);
+    const savedAppointment = await TestDataSource.getRepository(
+      Appointment,
+    ).findOneBy({ id: appointment.id });
+
+    expect(result.payment.status).toBe(PaymentStatus.UNKNOWN);
+    expect(result.payment.gatewayStatus).toBeNull();
+    expect(result.payment.gatewayPaymentId).toBeNull();
+    expect(savedAppointment?.status).toBe(AppointmentStatus.PENDING);
+  });
+
+  it("marks a request that did not start as failed and cancels the appointment", async () => {
+    const gateway = createGateway();
+    gateway.createPix.mockRejectedValue(
+      new GatewayRequestNotStartedError("Gateway configuration missing"),
+    );
+    const paymentService = new PaymentService(TestDataSource, gateway);
+
+    const result = await paymentService.create(appointment.id);
+    const savedAppointment = await TestDataSource.getRepository(
+      Appointment,
+    ).findOneBy({ id: appointment.id });
+
+    expect(result.payment.status).toBe(PaymentStatus.FAILED);
+    expect(result.payment.gatewayStatus).toBeNull();
+    expect(result.payment.gatewayPaymentId).toBeNull();
+    expect(savedAppointment?.status).toBe(AppointmentStatus.CANCELLED);
+  });
+
+  it("does not call the gateway again if persisting its response fails", async () => {
+    let transactionCount = 0;
+    const dataSource = new Proxy(TestDataSource, {
+      get(target, property) {
+        if (property === "transaction") {
+          return (callback: (manager: unknown) => Promise<unknown>) => {
+            transactionCount += 1;
+            const transaction = Reflect.get(target, property, target).bind(target);
+
+            if (transactionCount !== 2) {
+              return transaction(callback);
+            }
+
+            return transaction((manager: {
+              getRepository: (entity: unknown) => object;
+            }) => {
+              const wrappedManager = new Proxy(manager, {
+                get(managerTarget, managerProperty) {
+                  if (managerProperty === "getRepository") {
+                    return (entity: unknown) => {
+                      const repository = managerTarget.getRepository(entity);
+                      if (entity !== Payment) {
+                        return repository;
+                      }
+
+                      return new Proxy(repository, {
+                        get(repositoryTarget, repositoryProperty) {
+                          if (repositoryProperty === "save") {
+                            return async () => {
+                              throw new Error(
+                                "Database response persistence failed",
+                              );
+                            };
+                          }
+                          return Reflect.get(repositoryTarget, repositoryProperty);
+                        },
+                      });
+                    };
+                  }
+                  return Reflect.get(managerTarget, managerProperty);
+                },
+              });
+
+              return callback(wrappedManager);
+            });
+          };
+        }
+
+        const value = Reflect.get(target, property, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    }) as typeof TestDataSource;
+    const gateway = createGateway();
+    const paymentService = new PaymentService(dataSource, gateway);
+
+    await expect(paymentService.create(appointment.id)).rejects.toThrow(
+      "Database response persistence failed",
+    );
+
+    const savedIntent = await TestDataSource.getRepository(Payment).findOne({
+      where: { appointment: { id: appointment.id } },
+    });
+    const savedAppointment = await TestDataSource.getRepository(
+      Appointment,
+    ).findOneBy({ id: appointment.id });
+    const repeat = await new PaymentService(TestDataSource, gateway).create(
+      appointment.id,
+    );
+
+    expect(savedIntent?.status).toBe(PaymentStatus.CREATING);
+    expect(savedAppointment?.status).toBe(AppointmentStatus.PENDING);
+    expect(repeat.payment.id).toBe(savedIntent?.id);
+    expect(repeat.created).toBe(false);
+    expect(gateway.createPix).toHaveBeenCalledTimes(1);
+  });
+
+  it("allows only one concurrent request to create an intent and call the gateway", async () => {
+    let precheckCount = 0;
+    let releasePrechecks: (() => void) | undefined;
+    const bothPrechecksFinished = new Promise<void>((resolve) => {
+      releasePrechecks = resolve;
+    });
+    const dataSource = new Proxy(TestDataSource, {
+      get(target, property) {
+        if (property === "getRepository") {
+          return (entity: unknown) => {
+            const repository = Reflect.get(target, property, target).call(
+              target,
+              entity,
+            ) as { findOne: (...args: unknown[]) => Promise<unknown> };
+
+            if (entity !== Payment) {
+              return repository;
+            }
+
+            const originalFindOne = repository.findOne.bind(repository);
+            return {
+              ...repository,
+              findOne: async (...args: unknown[]) => {
+                const result = await originalFindOne(...args);
+                if (precheckCount < 2) {
+                  precheckCount += 1;
+                  if (precheckCount === 2) {
+                    releasePrechecks?.();
+                  }
+                  await bothPrechecksFinished;
+                }
+                return result;
+              },
+            };
+          };
+        }
+
+        const value = Reflect.get(target, property, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    }) as typeof TestDataSource;
+    const gateway = createGateway();
+    const paymentService = new PaymentService(dataSource, gateway);
+
+    const results = await Promise.all([
+      paymentService.create(appointment.id),
+      paymentService.create(appointment.id),
+    ]);
+
+    const paymentRows = await TestDataSource.getRepository(Payment).find({
+      where: { appointment: { id: appointment.id } },
+    });
+
+    expect(paymentRows).toHaveLength(1);
+    expect(results.filter(({ created }) => created)).toHaveLength(1);
+    expect(results[0].payment.id).toBe(results[1].payment.id);
+    expect(gateway.createPix).toHaveBeenCalledTimes(1);
   });
 
   it("persists internal states and nullable gateway fields", async () => {
@@ -435,15 +766,16 @@ describe("PaymentService integration", () => {
     expect(gateway.createPix).not.toHaveBeenCalled();
   });
 
-  it("prevents creating a second payment for the same appointment", async () => {
+  it("returns an existing payment without calling the gateway again", async () => {
     const gateway = createGateway();
     const paymentService = new PaymentService(TestDataSource, gateway);
 
-    await paymentService.create(appointment.id);
+    const firstResult = await paymentService.create(appointment.id);
+    const secondResult = await paymentService.create(appointment.id);
 
-    await expect(paymentService.create(appointment.id)).rejects.toThrow(
-      "Payment already exists for this appointment",
-    );
+    expect(firstResult.created).toBe(true);
+    expect(secondResult.created).toBe(false);
+    expect(secondResult.payment.id).toBe(firstResult.payment.id);
 
     expect(gateway.createPix).toHaveBeenCalledTimes(1);
   });
@@ -452,7 +784,7 @@ describe("PaymentService integration", () => {
     const gateway = createGateway();
     const paymentService = new PaymentService(TestDataSource, gateway);
 
-    const createdPayment = await paymentService.create(appointment.id);
+    const createdPayment = (await paymentService.create(appointment.id)).payment;
     const foundPayment = await paymentService.findById(createdPayment.id);
 
     expect(foundPayment).not.toBeNull();
@@ -474,7 +806,7 @@ describe("PaymentService integration", () => {
     const gateway = createGateway();
     const paymentService = new PaymentService(TestDataSource, gateway);
 
-    const createdPayment = await paymentService.create(appointment.id);
+    const createdPayment = (await paymentService.create(appointment.id)).payment;
 
     gateway.getPix.mockResolvedValue(
       createPixResponse({
@@ -509,10 +841,12 @@ describe("PaymentService integration", () => {
     const gateway = createGateway();
     const paymentService = new PaymentService(TestDataSource, gateway);
 
-    const createdPayment = await paymentService.create(appointment.id);
+    const createdPayment = (await paymentService.create(appointment.id)).payment;
 
     gateway.getPix.mockResolvedValue(
       createPixResponse({
+        id: createdPayment.gatewayPaymentId ?? "missing-gateway-id",
+        reference: createdPayment.reference,
         status: "pending",
         pix_code: undefined,
       }),
@@ -539,7 +873,7 @@ describe("PaymentService integration", () => {
     const gateway = createGateway();
     const paymentService = new PaymentService(TestDataSource, gateway);
 
-    const createdPayment = await paymentService.create(appointment.id);
+    const createdPayment = (await paymentService.create(appointment.id)).payment;
 
     gateway.getPix.mockRejectedValue(new Error("Gateway unavailable"));
 
@@ -557,34 +891,81 @@ describe("PaymentService integration", () => {
     expect(persistedPayment?.pixCode).toBe(createdPayment.pixCode);
   });
 
-  it("documents the Staging inconsistency when an approved payment later returns pending", async () => {
+  it("rejects a matching gateway ID with a different reference without changing either record", async () => {
     const gateway = createGateway();
     const paymentService = new PaymentService(TestDataSource, gateway);
+    const payment = (await paymentService.create(appointment.id)).payment;
+    const paymentRepository = TestDataSource.getRepository(Payment);
+    const appointmentRepository = TestDataSource.getRepository(Appointment);
+    const paymentBefore = await paymentRepository.findOne({
+      where: { id: payment.id },
+    });
+    const appointmentBefore = await appointmentRepository.findOneBy({
+      id: appointment.id,
+    });
 
-    const createdPayment = await paymentService.create(appointment.id);
-
-    gateway.getPix.mockResolvedValueOnce(
+    gateway.getPix.mockResolvedValue(
       createPixResponse({
+        id: payment.gatewayPaymentId ?? "missing-gateway-id",
+        reference: `${payment.reference}-different`,
         status: "approved",
+        pix_code: "different-pix-code",
+        simulated: false,
       }),
     );
 
-    const approvedPayment = await paymentService.syncStatus(createdPayment.id);
-
-    expect(approvedPayment?.status).toBe(PaymentStatus.APPROVED);
-
-    gateway.getPix.mockResolvedValueOnce(
-      createPixResponse({
-        status: "pending",
-      }),
+    await expect(paymentService.syncStatus(payment.id)).rejects.toBeInstanceOf(
+      InvalidPixResponseError,
     );
 
-    const subsequentPayment = await paymentService.syncStatus(
-      createdPayment.id,
-    );
+    const paymentAfter = await paymentRepository.findOne({
+      where: { id: payment.id },
+    });
+    const appointmentAfter = await appointmentRepository.findOneBy({
+      id: appointment.id,
+    });
 
-    // Documenta o comportamento atual observado no Staging:
-    // Um pagamento aprovado permanece aprovado mesmo que o Staging retorne pending.
-    expect(subsequentPayment?.status).toBe(PaymentStatus.APPROVED);
+    expect(paymentAfter).toEqual(paymentBefore);
+    expect(appointmentAfter).toEqual(appointmentBefore);
   });
+
+  it.each(["pending", "declined", "cancelled", "failed"] as const)(
+    "does not regress an approved payment when a later gateway response is %s",
+    async (laterGatewayStatus) => {
+      const gateway = createGateway();
+      const paymentService = new PaymentService(TestDataSource, gateway);
+      const createdPayment = (await paymentService.create(appointment.id)).payment;
+
+      gateway.getPix.mockResolvedValueOnce(
+        createPixResponse({
+          id: createdPayment.gatewayPaymentId ?? "missing-gateway-id",
+          reference: createdPayment.reference,
+          status: "approved",
+        }),
+      );
+      const approvedPayment = await paymentService.syncStatus(
+        createdPayment.id,
+      );
+
+      expect(approvedPayment?.status).toBe(PaymentStatus.APPROVED);
+
+      gateway.getPix.mockResolvedValueOnce(
+        createPixResponse({
+          id: createdPayment.gatewayPaymentId ?? "missing-gateway-id",
+          reference: createdPayment.reference,
+          status: laterGatewayStatus,
+        }),
+      );
+      const subsequentPayment = await paymentService.syncStatus(
+        createdPayment.id,
+      );
+      const savedAppointment = await TestDataSource.getRepository(
+        Appointment,
+      ).findOneBy({ id: appointment.id });
+
+      expect(subsequentPayment?.status).toBe(PaymentStatus.APPROVED);
+      expect(subsequentPayment?.gatewayStatus).toBe(laterGatewayStatus);
+      expect(savedAppointment?.status).toBe(AppointmentStatus.CONFIRMED);
+    },
+  );
 });

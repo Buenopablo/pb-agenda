@@ -7,7 +7,7 @@ import {
   afterEach,
 } from "@jest/globals";
 
-import type { DeepPartial, FindOneOptions } from "typeorm";
+import { QueryFailedError, type DeepPartial, type FindOneOptions } from "typeorm";
 
 import { AppDataSource } from "../../../src/database/data-source.js";
 import { Appointment } from "../../../src/modules/appointments/entities/appointment.entity.js";
@@ -31,6 +31,7 @@ const mockAppointmentRepository = {
     jest.fn<
       (options: FindOneOptions<Appointment>) => Promise<Appointment | null>
     >(),
+  save: jest.fn<(appointment: Appointment) => Promise<Appointment>>(),
 };
 
 const mockGateway = {
@@ -50,6 +51,7 @@ const mockGateway = {
 describe("PaymentService", () => {
   let paymentService: PaymentService;
   let getRepositorySpy: ReturnType<typeof jest.spyOn>;
+  let transactionSpy: ReturnType<typeof jest.spyOn>;
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -57,6 +59,19 @@ describe("PaymentService", () => {
     getRepositorySpy = jest
       .spyOn(AppDataSource, "getRepository")
       .mockReturnValue(mockPaymentRepository as never);
+
+    transactionSpy = jest
+      .spyOn(AppDataSource, "transaction")
+      .mockImplementation(async (runInTransaction) => {
+        const manager = {
+          getRepository: (entity: unknown) =>
+            entity === Appointment
+              ? mockAppointmentRepository
+              : mockPaymentRepository,
+        };
+
+        return runInTransaction(manager as never) as never;
+      });
 
     jest
       .spyOn(JuntosSeFazClient.prototype, "getPix")
@@ -113,7 +128,12 @@ describe("PaymentService", () => {
   describe("syncStatus", () => {
     const payment = {
       id: "payment-1",
+      appointment: {
+        id: "appointment-1",
+        status: "pending",
+      } as Appointment,
       gatewayPaymentId: "gateway-1",
+      reference: "PB-AGENDA-123",
       status: PaymentStatus.PENDING,
       pixCode: "old-pix-code",
       simulated: true,
@@ -250,18 +270,20 @@ describe("PaymentService", () => {
       simulated: true,
     } as Payment;
 
-    function configureAppointmentRepository() {
-      getRepositorySpy.mockReturnValueOnce(mockAppointmentRepository as never);
-    }
-
     it("should create a Pix payment for a valid appointment", async () => {
-      configureAppointmentRepository();
-
+      getRepositorySpy.mockReturnValueOnce(mockAppointmentRepository as never);
       mockAppointmentRepository.findOne.mockResolvedValue(appointment);
       mockPaymentRepository.findOne.mockResolvedValue(null);
-      mockGateway.createPix.mockResolvedValue(pixResponse);
-      mockPaymentRepository.create.mockReturnValue(payment);
-      mockPaymentRepository.save.mockResolvedValue(payment);
+      mockPaymentRepository.create.mockImplementation((fields) => ({
+        ...fields,
+        id: "payment-1",
+      }) as Payment);
+      mockPaymentRepository.save.mockImplementation(async (savedPayment) => savedPayment);
+      mockAppointmentRepository.save.mockImplementation(async (savedAppointment) => savedAppointment);
+      mockGateway.createPix.mockImplementation(async (request) => ({
+        ...pixResponse,
+        reference: request.reference,
+      }));
 
       const result = await paymentService.create("appointment-1");
 
@@ -271,6 +293,7 @@ describe("PaymentService", () => {
 
       expect(mockPaymentRepository.findOne).toHaveBeenCalledWith({
         where: { appointment: { id: "appointment-1" } },
+        relations: { appointment: true },
       });
 
       expect(mockGateway.createPix).toHaveBeenCalledWith(
@@ -286,23 +309,25 @@ describe("PaymentService", () => {
 
       expect(gatewayRequest?.reference).toMatch(/^PB-AGENDA-/);
 
-      expect(mockPaymentRepository.create).toHaveBeenCalledWith({
-        appointment,
-        amount: appointment.price,
-        gatewayPaymentId: pixResponse.id,
-        reference: pixResponse.reference,
-        pixCode: pixResponse.pix_code,
-        status: PaymentStatus.PENDING,
-        simulated: pixResponse.simulated,
-      });
+      expect(mockPaymentRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          appointment,
+          amount: appointment.price,
+          gatewayPaymentId: null,
+          pixCode: null,
+          status: PaymentStatus.CREATING,
+          gatewayStatus: null,
+        }),
+      );
 
-      expect(result).toEqual(payment);
-      expect(mockPaymentRepository.save).toHaveBeenCalledWith(payment);
+      expect(result.payment.status).toBe(PaymentStatus.PENDING);
+      expect(result.created).toBe(true);
+      expect(mockPaymentRepository.save).toHaveBeenCalledTimes(2);
+      expect(transactionSpy).toHaveBeenCalledTimes(2);
     });
 
     it("should throw an error when appointment does not exist", async () => {
-      configureAppointmentRepository();
-
+      getRepositorySpy.mockReturnValueOnce(mockAppointmentRepository as never);
       mockAppointmentRepository.findOne.mockResolvedValue(null);
 
       await expect(paymentService.create("invalid-id")).rejects.toThrow(
@@ -314,47 +339,66 @@ describe("PaymentService", () => {
     });
 
     it("should throw an error when payment already exists", async () => {
-      configureAppointmentRepository();
-
       mockAppointmentRepository.findOne.mockResolvedValue(appointment);
       mockPaymentRepository.findOne.mockResolvedValue(payment);
 
-      await expect(paymentService.create("appointment-1")).rejects.toThrow(
-        "Payment already exists for this appointment",
-      );
+      const result = await paymentService.create("appointment-1");
 
+      expect(result).toEqual({ payment, created: false });
       expect(mockGateway.createPix).not.toHaveBeenCalled();
       expect(mockPaymentRepository.save).not.toHaveBeenCalled();
     });
 
-    it("should propagate gateway errors", async () => {
-      configureAppointmentRepository();
-
+    it("should persist unknown after a gateway communication error", async () => {
+      getRepositorySpy.mockReturnValueOnce(mockAppointmentRepository as never);
       mockAppointmentRepository.findOne.mockResolvedValue(appointment);
       mockPaymentRepository.findOne.mockResolvedValue(null);
       mockGateway.createPix.mockRejectedValue(new Error("Gateway unavailable"));
+      mockPaymentRepository.create.mockImplementation((fields) => ({
+        ...fields,
+        id: "payment-1",
+      }) as Payment);
+      mockPaymentRepository.save.mockImplementation(async (savedPayment) => savedPayment);
 
-      await expect(paymentService.create("appointment-1")).rejects.toThrow(
-        "Gateway unavailable",
-      );
+      const result = await paymentService.create("appointment-1");
 
-      expect(mockPaymentRepository.save).not.toHaveBeenCalled();
+      expect(result.payment.status).toBe(PaymentStatus.UNKNOWN);
+      expect(result.payment.gatewayPaymentId).toBeNull();
+      expect(result.payment.gatewayStatus).toBeNull();
+      expect(mockPaymentRepository.save).toHaveBeenCalledTimes(2);
     });
 
-    it("should propagate repository save errors", async () => {
-      configureAppointmentRepository();
-
+    it("does not classify unexpected database errors as duplicate payments", async () => {
+      getRepositorySpy.mockReturnValueOnce(mockAppointmentRepository as never);
       mockAppointmentRepository.findOne.mockResolvedValue(appointment);
       mockPaymentRepository.findOne.mockResolvedValue(null);
-      mockGateway.createPix.mockResolvedValue(pixResponse);
       mockPaymentRepository.create.mockReturnValue(payment);
-      mockPaymentRepository.save.mockRejectedValue(
-        new Error("Database save error"),
-      );
+      mockPaymentRepository.save.mockRejectedValue(new Error("Database save error"));
 
       await expect(paymentService.create("appointment-1")).rejects.toThrow(
         "Database save error",
       );
+
+      expect(mockGateway.createPix).not.toHaveBeenCalled();
+    });
+
+    it("does not treat another PostgreSQL unique constraint as the appointment conflict", async () => {
+      getRepositorySpy.mockReturnValueOnce(mockAppointmentRepository as never);
+      mockAppointmentRepository.findOne.mockResolvedValue(appointment);
+      mockPaymentRepository.findOne.mockResolvedValue(null);
+      mockPaymentRepository.create.mockReturnValue(payment);
+      const databaseError = new QueryFailedError(
+        "INSERT INTO payments",
+        [],
+        { code: "23505", constraint: "UQ_payment_reference" },
+      );
+      mockPaymentRepository.save.mockRejectedValue(databaseError);
+
+      await expect(paymentService.create("appointment-1")).rejects.toBe(
+        databaseError,
+      );
+
+      expect(mockGateway.createPix).not.toHaveBeenCalled();
     });
   });
 });

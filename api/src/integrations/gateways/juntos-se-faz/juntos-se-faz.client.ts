@@ -1,4 +1,9 @@
-import type { CreatePixRequest, PixResponse } from "./juntos-se-faz.types.js";
+import {
+  GatewayRequestNotStartedError,
+  parsePixResponse,
+  type CreatePixRequest,
+  type PixResponse,
+} from "./juntos-se-faz.types.js";
 
 export class JuntosSeFazClient {
   private getConfig() {
@@ -6,7 +11,9 @@ export class JuntosSeFazClient {
     const apiToken = process.env.JUNTOS_SE_FAZ_TOKEN;
 
     if (!baseUrl || !apiToken) {
-      throw new Error("Juntos Se Faz credentials not configured");
+      throw new GatewayRequestNotStartedError(
+        "Juntos Se Faz credentials not configured",
+      );
     }
 
     return { baseUrl, apiToken };
@@ -23,15 +30,15 @@ export class JuntosSeFazClient {
       },
     });
 
-    const result = await response.json();
-
     if (!response.ok) {
+      const result: unknown = await response.json().catch(() => null);
       throw new Error(
         `Juntos Se Faz API error: ${response.status} - ${JSON.stringify(result)}`,
       );
     }
 
-    return result as PixResponse;
+    const result: unknown = await response.json();
+    return parsePixResponse(result);
   }
 
   async createPix(data: CreatePixRequest): Promise<PixResponse> {
@@ -46,14 +53,14 @@ export class JuntosSeFazClient {
       body: JSON.stringify(data),
     });
 
-    const result = await response.json();
-
     if (!response.ok) {
+      const result: unknown = await response.json().catch(() => null);
       throw new Error(
         `Juntos Se Faz API error: ${response.status} - ${JSON.stringify(result)}`,
       );
     }
 
-    return result as PixResponse;
+    const result: unknown = await response.json();
+    return parsePixResponse(result);
   }
 }

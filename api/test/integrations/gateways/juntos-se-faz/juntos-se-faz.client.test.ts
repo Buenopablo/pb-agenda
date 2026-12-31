@@ -8,7 +8,11 @@ import {
 } from "@jest/globals";
 
 import { JuntosSeFazClient } from "../../../../src/integrations/gateways/juntos-se-faz/juntos-se-faz.client.js";
-import type { PixResponse } from "../../../../src/integrations/gateways/juntos-se-faz/juntos-se-faz.types.js";
+import {
+  GatewayRequestNotStartedError,
+  InvalidPixResponseError,
+  type PixResponse,
+} from "../../../../src/integrations/gateways/juntos-se-faz/juntos-se-faz.types.js";
 
 describe("JuntosSeFazClient", () => {
   let client: JuntosSeFazClient;
@@ -83,8 +87,8 @@ describe("JuntosSeFazClient", () => {
     it("should throw an error when credentials are missing", async () => {
       delete process.env.JUNTOS_SE_FAZ_TOKEN;
 
-      await expect(client.getPix("gateway-123")).rejects.toThrow(
-        "Juntos Se Faz credentials not configured",
+      await expect(client.getPix("gateway-123")).rejects.toBeInstanceOf(
+        GatewayRequestNotStartedError,
       );
 
       expect(fetchSpy).not.toHaveBeenCalled();
@@ -112,6 +116,19 @@ describe("JuntosSeFazClient", () => {
 
       await expect(client.getPix("gateway-123")).rejects.toThrow(
         "Network unavailable",
+      );
+    });
+
+    it("should reject a response with an unknown status at runtime", async () => {
+      fetchSpy.mockResolvedValue(
+        new Response(JSON.stringify({ ...pixResponse, status: "processing" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+
+      await expect(client.getPix("gateway-123")).rejects.toBeInstanceOf(
+        InvalidPixResponseError,
       );
     });
   });
@@ -147,11 +164,26 @@ describe("JuntosSeFazClient", () => {
       });
     });
 
+    it("accepts a pending response without pix_code", async () => {
+      const { pix_code: _pixCode, ...responseWithoutPixCode } = pixResponse;
+      fetchSpy.mockResolvedValue(
+        new Response(JSON.stringify(responseWithoutPixCode), {
+          status: 201,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+
+      const result = await client.createPix(requestData);
+
+      expect(result.status).toBe("pending");
+      expect(result.pix_code).toBeUndefined();
+    });
+
     it("should throw an error when credentials are missing", async () => {
       delete process.env.JUNTOS_SE_FAZ_BASE_URL;
 
-      await expect(client.createPix(requestData)).rejects.toThrow(
-        "Juntos Se Faz credentials not configured",
+      await expect(client.createPix(requestData)).rejects.toBeInstanceOf(
+        GatewayRequestNotStartedError,
       );
 
       expect(fetchSpy).not.toHaveBeenCalled();
@@ -179,6 +211,19 @@ describe("JuntosSeFazClient", () => {
 
       await expect(client.createPix(requestData)).rejects.toThrow(
         "Connection refused",
+      );
+    });
+
+    it("should reject an incomplete response at runtime", async () => {
+      fetchSpy.mockResolvedValue(
+        new Response(JSON.stringify({ ...pixResponse, id: null }), {
+          status: 201,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+
+      await expect(client.createPix(requestData)).rejects.toBeInstanceOf(
+        InvalidPixResponseError,
       );
     });
   });

@@ -72,21 +72,15 @@ export class PaymentController {
         });
       }
 
-      const payment = await this.paymentService.create(
+      const result = await this.paymentService.create(
         validation.data.appointmentId,
       );
 
-      return res.status(201).json(payment);
+      return res.status(result.created ? 201 : 200).json(result.payment);
     } catch (error) {
       if (error instanceof Error) {
         if (error.message === "Appointment not found") {
           return res.status(404).json({
-            message: error.message,
-          });
-        }
-
-        if (error.message === "Payment already exists for this appointment") {
-          return res.status(409).json({
             message: error.message,
           });
         }
