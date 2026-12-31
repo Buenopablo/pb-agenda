@@ -3,8 +3,8 @@
 Sistema de agendamento online para serviços de higienização de estofados, desenvolvido como desafio técnico Full Stack.
 
 A plataforma permite que clientes consultem serviços disponíveis,
-cadastrem seus dados, solicitem agendamentos e contem com uma
-estrutura de integração para pagamentos via Pix.
+cadastrem seus dados, solicitem agendamentos e iniciem pagamentos
+via Pix em ambiente de testes.
 
 ## Tecnologias
 
@@ -46,8 +46,8 @@ pb-agenda/
 │   ├── src/
 │   │   ├── config/
 │   │   ├── database/
-│   │   │   ├── migrations/
-│   │   │   └── data-source.ts
+│   │   │   ├── data-source.ts
+│   │   │   └── migrations/
 │   │   ├── integrations/
 │   │   │   └── gateways/
 │   │   │       └── juntos-se-faz/
@@ -59,10 +59,20 @@ pb-agenda/
 │   │   ├── shared/
 │   │   ├── app.ts
 │   │   └── server.ts
-│   └── test/
-│       ├── database/
-│       ├── integrations/
-│       └── modules/
+│   ├── test/
+│   │   ├── database/
+│   │   ├── integrations/
+│   │   │   └── gateways/
+│   │   │       └── juntos-se-faz/
+│   │   └── modules/
+│   │       ├── appointments/
+│   │       ├── customers/
+│   │       ├── payments/
+│   │       └── services/
+│   ├── jest.config.js
+│   ├── package.json
+│   ├── tsconfig.json
+│   └── tsconfig.test.json
 ├── web/
 │   ├── public/
 │   │   ├── images/
@@ -70,24 +80,22 @@ pb-agenda/
 │   ├── src/
 │   │   ├── assets/
 │   │   ├── components/
+│   │   │   ├── appointments/
+│   │   │   ├── customers/
 │   │   │   └── services/
-│   │   │       └── service-card.tsx
 │   │   ├── services/
-│   │   │   └── service-api.ts
 │   │   ├── types/
-│   │   │   └── service.ts
 │   │   ├── App.tsx
 │   │   ├── App.css
 │   │   ├── index.css
 │   │   └── main.tsx
-│   ├── .env.example
-│   └── package.json
+│   ├── index.html
+│   ├── package.json
+│   └── vite.config.ts
 ├── docker-compose.yml
-├── pnpm-workspace.yaml
 ├── package.json
 ├── pnpm-lock.yaml
-├── .env.example
-├── .gitignore
+├── pnpm-workspace.yaml
 └── README.md
 ```
 
@@ -273,22 +281,25 @@ Possíveis respostas:
 
 ## Integração de pagamento
 
-A integração utiliza a API da Juntos Se Faz através do ambiente Staging disponibilizado para testes.
+A integração utiliza a API da Juntos Se Faz por meio do ambiente Staging disponibilizado para testes.
 
-Atualmente, a aplicação permite:
+A aplicação permite:
 
 - Criar cobranças Pix.
 - Consultar pagamentos.
-- Consultar o status de uma cobrança no gateway.
-- Sincronizar o status do pagamento com o banco de dados local.
+- Solicitar a sincronização do status com o gateway.
+- Persistir as transações e seus estados no PostgreSQL.
+- Preservar localmente o status `approved`, evitando que uma consulta posterior faça o pagamento retornar para `pending`.
 
 As transações nesse ambiente são simuladas e não representam pagamentos reais.
 
-**Limitação identificada:** durante os testes manuais, a operação de aprovação retornou o status `approved`, mas uma consulta posterior ao mesmo pagamento retornou `pending`.
+### Limitação do ambiente Staging
 
-Essa inconsistência foi identificada no ambiente Staging e também foi reproduzida em um teste automatizado para documentar o comportamento atual da integração.
+Durante os testes, o endpoint de aprovação retornou `approved`, mas uma consulta posterior ao mesmo pagamento retornou `pending`.
 
-O serviço atualmente persiste o status retornado pelo gateway, inclusive quando ocorre essa regressão.
+Conforme o comportamento descrito na documentação do gateway, o ambiente Staging não mantém persistência das operações. Por isso, a consulta posterior não permite validar de forma confiável a aprovação realizada anteriormente.
+
+Essa limitação foi considerada na implementação e nos testes automatizados. A integração permanece isolada no backend, sem exposição de credenciais privadas no frontend.
 
 ## Testes automatizados
 
@@ -344,6 +355,17 @@ As migrations são executadas durante a inicialização dos testes. Os registros
 - Testes de integração com PostgreSQL aprovados.
 - Testes de disponibilidade e conflitos de agendamentos.
 
+### Documentação da API
+
+A documentação interativa da API foi implementada utilizando Swagger UI e OpenAPI 3.0.
+
+Com a API em execução, acesse:
+
+http://localhost:3000/api-docs
+
+A documentação contempla os endpoints de Health, Services, Customers,
+Appointments e Payments, incluindo parâmetros, dados de entrada e respostas HTTP.
+
 ## Build
 
 Para compilar o backend:
@@ -382,18 +404,22 @@ pnpm --filter web build
 
 - [x] Configuração do Jest.
 - [x] Configuração do Supertest.
-- [x] Testes do endpoint GET /health.
-- [x] Testes automatizados do módulo de serviços.
-- [x] Testes automatizados do módulo de clientes.
-- [x] Testes automatizados do módulo de agendamentos.
-- [x] Testes automatizados do módulo de pagamentos.
-- [x] Testes do cliente de integração Juntos Se Faz.
+- [x] Testes automatizados do endpoint `GET /health`.
+- [x] Testes unitários do módulo de serviços.
+- [x] Testes unitários do módulo de clientes.
+- [x] Testes unitários do módulo de agendamentos.
+- [x] Testes unitários do módulo de pagamentos.
+- [x] Testes do cliente de integração com a Juntos Se Faz.
 - [x] Testes de integração com PostgreSQL.
 - [x] Testes de persistência e sincronização de pagamentos.
 - [x] Testes de disponibilidade de horários.
 - [x] Testes de conflitos entre agendamentos.
 
-### Frontend
+### Resultado da execução
+
+- **Suítes:** 8 aprovadas.
+- **Testes:** 76 aprovados.
+- **Falhas:** 0.
 
 ### Frontend
 
@@ -412,16 +438,20 @@ pnpm --filter web build
 - [x] Tratamento de erros no cadastro.
 - [x] Consulta de disponibilidade de horários.
 - [x] Seleção de data e horário.
-- [x] Validação das regras de disponibilidade.
+- [x] Aplicação das regras de disponibilidade de horários.
 - [x] Criação de agendamentos integrada à API.
 - [x] Exibição da confirmação do agendamento.
 - [x] Reinicialização do fluxo para um novo agendamento.
-- [ ] Integração do checkout com pagamento Pix.
-- [ ] Acompanhamento do pagamento na interface.
+- [x] Integração do checkout com pagamento Pix.
+- [x] Exibição do valor e status do pagamento.
+- [x] Exibição do código Pix copia e cola.
+- [x] Funcionalidade para copiar o código Pix.
+- [x] Solicitação de atualização do status do pagamento.
+- [x] Tratamento dos estados de pagamento.
 
 ### Documentação
 
-- [ ] Documentação Swagger / OpenAPI.
+- [x] Documentação Swagger / OpenAPI.
 - [x] Documentação inicial do backend.
 - [x] Documentação inicial do frontend.
 - [x] Revisão inicial do arquivo `.env.example`.

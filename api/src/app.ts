@@ -1,16 +1,42 @@
 import express from "express";
 import cors from "cors";
+import swaggerUi from "swagger-ui-express";
 
 import { serviceRoutes } from "./modules/services/routes/service.routes.js";
 import { customerRoutes } from "./modules/customers/routes/customer.routes.js";
 import { appointmentRoutes } from "./modules/appointments/routes/appointment.routes.js";
 import { paymentRoutes } from "./modules/payments/routes/payment.routes.js";
+import { swaggerSpec } from "./config/swagger.js";
 
 const app = express();
 
 app.use(cors());
 app.use(express.json());
+app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 
+/**
+ * @openapi
+ * /health:
+ *   get:
+ *     tags:
+ *       - Health
+ *     summary: Verificar disponibilidade da API
+ *     description: Retorna o estado atual da API para verificar se está funcionando.
+ *     responses:
+ *       200:
+ *         description: API funcionando corretamente.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 status:
+ *                   type: string
+ *                   example: ok
+ *                 message:
+ *                   type: string
+ *                   example: PB Agenda API is running
+ */
 app.get("/health", (_req, res) => {
   return res.status(200).json({
     status: "ok",
