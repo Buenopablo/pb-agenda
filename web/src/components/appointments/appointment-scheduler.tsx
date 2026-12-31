@@ -257,6 +257,31 @@ export function AppointmentScheduler({
     return labels[status];
   }
 
+  function getPaymentMessage(payment: Payment): string {
+    if (payment.status === "pending") {
+      return payment.pixCode
+        ? "Depois de pagar com o código acima, verifique a confirmação nesta tela."
+        : "O código Pix ainda não está disponível. Aguarde antes de tentar pagar.";
+    }
+
+    const messages: Record<Payment["status"], string> = {
+      creating:
+        "A solicitação está sendo preparada. O resultado ainda não foi confirmado.",
+      unknown:
+        "Não foi possível confirmar o resultado da solicitação. Este estado não confirma aprovação nem recusa.",
+      pending: "O pagamento aguarda confirmação.",
+      approved: "Pagamento confirmado.",
+      declined:
+        "O pagamento foi recusado. Esta tentativa não pode ser retomada automaticamente.",
+      cancelled:
+        "O pagamento foi cancelado. Esta tentativa não pode ser retomada automaticamente.",
+      failed:
+        "Houve uma falha definitiva nesta tentativa de pagamento.",
+    };
+
+    return messages[payment.status];
+  }
+
   if (appointment) {
     return (
       <div className="mt-8 rounded-xl bg-pb-green/5 p-6">
@@ -304,6 +329,10 @@ export function AppointmentScheduler({
                 Status: <strong>{formatPaymentStatus(payment.status)}</strong>
               </p>
 
+              <p className="mt-2 text-sm text-pb-text/70">
+                {getPaymentMessage(payment)}
+              </p>
+
               {payment.simulated && (
                 <p className="mt-2 text-xs text-amber-700">
                   Pagamento em ambiente de simulação.
@@ -333,18 +362,22 @@ export function AppointmentScheduler({
                 </div>
               )}
 
-              <button
-                type="button"
-                onClick={handleCheckPayment}
-                disabled={checkingPayment || payment.status === "approved"}
-                className="mt-3 w-full rounded-lg bg-pb-green px-4 py-3 font-semibold text-white transition hover:bg-pb-green-dark disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {checkingPayment
-                  ? "Consultando..."
-                  : payment.status === "approved"
-                    ? "Pagamento aprovado"
-                    : "Verificar pagamento"}
-              </button>
+              {!payment.pixCode && (
+                <p className="mt-3 text-sm text-pb-text/70">
+                  O código Pix não está disponível para este pagamento.
+                </p>
+              )}
+
+              {payment.status === "pending" && (
+                <button
+                  type="button"
+                  onClick={handleCheckPayment}
+                  disabled={checkingPayment}
+                  className="mt-3 w-full rounded-lg bg-pb-green px-4 py-3 font-semibold text-white transition hover:bg-pb-green-dark disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {checkingPayment ? "Consultando..." : "Verificar pagamento"}
+                </button>
+              )}
             </>
           ) : (
             <>
