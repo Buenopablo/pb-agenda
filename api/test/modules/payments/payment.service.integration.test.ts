@@ -13,14 +13,118 @@ import { Customer } from "../../../src/modules/customers/entities/customer.entit
 import { Service } from "../../../src/modules/services/entities/service.entity.js";
 import { Appointment } from "../../../src/modules/appointments/entities/appointment.entity.js";
 import {
+  gatewayPaymentStatuses,
   Payment,
   PaymentStatus,
 } from "../../../src/modules/payments/entities/payment.entity.js";
 import { PaymentService } from "../../../src/modules/payments/services/payment.service.js";
+import { AddPaymentIntentStates1798736526419 } from "../../../src/database/migrations/1798736526419-AddPaymentIntentStates.js";
 import type {
   CreatePixRequest,
   PixResponse,
 } from "../../../src/integrations/gateways/juntos-se-faz/juntos-se-faz.types.js";
+import { randomUUID } from "node:crypto";
+import type { QueryRunner } from "typeorm";
+
+const legacyPaymentStatuses = ["pending", "approved", "declined", "cancelled"];
+
+async function createLegacyPaymentSchema(
+  queryRunner: QueryRunner,
+  schema: string,
+): Promise<void> {
+  await queryRunner.query(`CREATE SCHEMA "${schema}"`);
+  await queryRunner.query(`SET LOCAL search_path TO "${schema}", public`);
+  await queryRunner.query(
+    `CREATE TYPE "payments_status_enum" AS ENUM('pending', 'approved', 'declined', 'cancelled')`,
+  );
+  await queryRunner.query(
+    `CREATE TABLE "payments" (
+      "id" integer PRIMARY KEY,
+      "gateway_payment_id" character varying(100) NOT NULL,
+      "status" "payments_status_enum" NOT NULL DEFAULT 'pending'
+    )`,
+  );
+
+  for (const [index, status] of legacyPaymentStatuses.entries()) {
+    await queryRunner.query(
+      `INSERT INTO "payments" ("id", "gateway_payment_id", "status")
+       VALUES ($1, $2, $3::"payments_status_enum")`,
+      [index + 1, `gateway-${index + 1}`, status],
+    );
+  }
+}
+
+async function expectMigratedPaymentSchemaUnchanged(
+  queryRunner: QueryRunner,
+  schema: string,
+  expectedPayments = legacyPaymentStatuses.map((status, index) => ({
+    id: index + 1,
+    status,
+    gateway_status: status,
+    gateway_payment_id: `gateway-${index + 1}`,
+  })),
+): Promise<void> {
+  const columns = await queryRunner.query(
+    `SELECT "column_name", "is_nullable", "udt_name"
+     FROM information_schema.columns
+     WHERE "table_schema" = $1 AND "table_name" = 'payments'
+       AND "column_name" IN ('status', 'gateway_status', 'gateway_payment_id')
+     ORDER BY "column_name"`,
+    [schema],
+  );
+
+  expect(columns).toEqual([
+    {
+      column_name: "gateway_payment_id",
+      is_nullable: "YES",
+      udt_name: "varchar",
+    },
+    {
+      column_name: "gateway_status",
+      is_nullable: "YES",
+      udt_name: "payments_gateway_status_enum",
+    },
+    {
+      column_name: "status",
+      is_nullable: "NO",
+      udt_name: "payments_status_enum",
+    },
+  ]);
+
+  const internalStatuses = await queryRunner.query(
+    `SELECT e."enumlabel"
+     FROM pg_enum e
+     JOIN pg_type t ON t."oid" = e."enumtypid"
+     JOIN pg_namespace n ON n."oid" = t."typnamespace"
+     WHERE n."nspname" = $1 AND t."typname" = 'payments_status_enum'
+     ORDER BY e."enumsortorder"`,
+    [schema],
+  );
+  expect(internalStatuses.map(({ enumlabel }: { enumlabel: string }) => enumlabel)).toEqual([
+    "pending",
+    "approved",
+    "declined",
+    "cancelled",
+    "creating",
+    "unknown",
+    "failed",
+  ]);
+
+  const paymentRows = await queryRunner.query(
+    `SELECT "id", "status"::text AS "status",
+            "gateway_status"::text AS "gateway_status", "gateway_payment_id"
+     FROM "payments" ORDER BY "id"`,
+  );
+  expect(paymentRows).toEqual(expectedPayments);
+
+  const renamedEnum = await queryRunner.query(
+    `SELECT 1 FROM pg_type t
+     JOIN pg_namespace n ON n."oid" = t."typnamespace"
+     WHERE n."nspname" = $1 AND t."typname" = 'payments_status_enum_new'`,
+    [schema],
+  );
+  expect(renamedEnum).toHaveLength(0);
+}
 
 function createPixResponse(overrides: Partial<PixResponse> = {}): PixResponse {
   return {
@@ -135,6 +239,189 @@ describe("PaymentService integration", () => {
     expect(savedPayment?.pixCode).toBe(gatewayResponse.pix_code);
     expect(savedPayment?.status).toBe(PaymentStatus.PENDING);
     expect(savedPayment?.simulated).toBe(true);
+  });
+
+  it("persists internal states and nullable gateway fields", async () => {
+    const repository = TestDataSource.getRepository(Payment);
+    let payment = repository.create({
+      appointment,
+      amount: appointment.price,
+      gatewayPaymentId: null,
+      reference: "PB-AGENDA-LOCAL-INTENT",
+      pixCode: null,
+      status: PaymentStatus.CREATING,
+      gatewayStatus: null,
+      simulated: true,
+    });
+
+    payment = await repository.save(payment);
+
+    expect(payment.gatewayPaymentId).toBeNull();
+    expect(payment.gatewayStatus).toBeNull();
+
+    for (const status of Object.values(PaymentStatus)) {
+      payment.status = status;
+      payment = await repository.save(payment);
+
+      const persistedPayment = await repository.findOneBy({ id: payment.id });
+      expect(persistedPayment?.status).toBe(status);
+    }
+
+    for (const gatewayStatus of gatewayPaymentStatuses) {
+      payment.gatewayStatus = gatewayStatus;
+      payment = await repository.save(payment);
+
+      const persistedPayment = await repository.findOneBy({ id: payment.id });
+      expect(persistedPayment?.gatewayStatus).toBe(gatewayStatus);
+    }
+
+    payment.gatewayStatus = null;
+    payment = await repository.save(payment);
+    expect(payment.gatewayStatus).toBeNull();
+  });
+
+  it("keeps a payment without a gateway ID unchanged when synchronizing", async () => {
+    const repository = TestDataSource.getRepository(Payment);
+    const payment = await repository.save(
+      repository.create({
+        appointment,
+        amount: appointment.price,
+        gatewayPaymentId: null,
+        reference: "PB-AGENDA-UNKNOWN-INTENT",
+        pixCode: null,
+        status: PaymentStatus.UNKNOWN,
+        gatewayStatus: null,
+        simulated: true,
+      }),
+    );
+    const gateway = createGateway();
+    const paymentService = new PaymentService(TestDataSource, gateway);
+
+    const synchronizedPayment = await paymentService.syncStatus(payment.id);
+
+    expect(gateway.getPix).not.toHaveBeenCalled();
+    expect(synchronizedPayment?.status).toBe(PaymentStatus.UNKNOWN);
+    expect(synchronizedPayment?.gatewayPaymentId).toBeNull();
+    expect(synchronizedPayment?.gatewayStatus).toBeNull();
+  });
+
+  it("backfills existing payment statuses and safely rolls the migration back", async () => {
+    const queryRunner = TestDataSource.createQueryRunner();
+    const schema = `payment_migration_${randomUUID().replaceAll("-", "")}`;
+    const migration = new AddPaymentIntentStates1798736526419();
+
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
+
+    try {
+      await createLegacyPaymentSchema(queryRunner, schema);
+
+      await migration.up(queryRunner);
+
+      const migratedPayments = await queryRunner.query(
+        `SELECT "id", "status"::text AS "status", "gateway_status"::text AS "gateway_status"
+         FROM "payments" ORDER BY "id"`,
+      );
+      expect(migratedPayments).toEqual(
+        legacyPaymentStatuses.map((status, index) => ({
+          id: index + 1,
+          status,
+          gateway_status: status,
+        })),
+      );
+
+      await migration.down(queryRunner);
+
+      const rolledBackPayments = await queryRunner.query(
+        `SELECT "id", "status"::text AS "status", "gateway_payment_id"
+         FROM "payments" ORDER BY "id"`,
+      );
+      expect(rolledBackPayments).toEqual(
+        legacyPaymentStatuses.map((status, index) => ({
+          id: index + 1,
+          status,
+          gateway_payment_id: `gateway-${index + 1}`,
+        })),
+      );
+    } finally {
+      if (queryRunner.isTransactionActive) {
+        await queryRunner.rollbackTransaction();
+      }
+      await queryRunner.release();
+    }
+  });
+
+  it.each([
+    {
+      name: "creating status",
+      mutation: `UPDATE "payments" SET "status" = 'creating' WHERE "id" = 1`,
+    },
+    {
+      name: "unknown status",
+      mutation: `UPDATE "payments" SET "status" = 'unknown' WHERE "id" = 1`,
+    },
+    {
+      name: "null gateway payment ID",
+      mutation: `UPDATE "payments" SET "gateway_payment_id" = NULL WHERE "id" = 1`,
+    },
+    {
+      name: "null gateway status for a known internal status",
+      mutation: `UPDATE "payments" SET "gateway_status" = NULL WHERE "id" = 1`,
+    },
+    {
+      name: "divergent gateway status",
+      mutation: `UPDATE "payments" SET "gateway_status" = 'pending' WHERE "id" = 2`,
+    },
+  ])("blocks rollback for $name without partial changes", async ({ mutation }) => {
+    const queryRunner = TestDataSource.createQueryRunner();
+    const schema = `payment_rollback_${randomUUID().replaceAll("-", "")}`;
+    const migration = new AddPaymentIntentStates1798736526419();
+    let schemaCommitted = false;
+
+    await queryRunner.connect();
+
+    try {
+      await queryRunner.startTransaction();
+      await createLegacyPaymentSchema(queryRunner, schema);
+      await migration.up(queryRunner);
+      await queryRunner.commitTransaction();
+      schemaCommitted = true;
+
+      await queryRunner.startTransaction();
+      await queryRunner.query(`SET LOCAL search_path TO "${schema}", public`);
+      await queryRunner.query(mutation);
+      const paymentsBeforeRollback = await queryRunner.query(
+        `SELECT "id", "status"::text AS "status",
+                "gateway_status"::text AS "gateway_status", "gateway_payment_id"
+         FROM "payments" ORDER BY "id"`,
+      );
+      await queryRunner.query("SAVEPOINT rollback_guard");
+
+      await expect(migration.down(queryRunner)).rejects.toThrow(
+        "Cannot safely roll back payment intent states",
+      );
+
+      await queryRunner.query("ROLLBACK TO SAVEPOINT rollback_guard");
+      await queryRunner.query("RELEASE SAVEPOINT rollback_guard");
+      await expectMigratedPaymentSchemaUnchanged(
+        queryRunner,
+        schema,
+        paymentsBeforeRollback,
+      );
+      await queryRunner.rollbackTransaction();
+    } finally {
+      if (queryRunner.isTransactionActive) {
+        await queryRunner.rollbackTransaction();
+      }
+
+      if (schemaCommitted) {
+        await queryRunner.startTransaction();
+        await queryRunner.query(`DROP SCHEMA "${schema}" CASCADE`);
+        await queryRunner.commitTransaction();
+      }
+
+      await queryRunner.release();
+    }
   });
 
   it("throws when the appointment does not exist", async () => {

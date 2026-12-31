@@ -312,6 +312,19 @@ A aplicação permite:
 - Persistir as transações e seus estados no PostgreSQL.
 - Preservar localmente o status `approved`, evitando que uma consulta posterior faça o pagamento retornar para `pending`.
 
+### Modelagem dos estados de pagamento
+
+O schema do Payment suporta os estados internos `creating`, `unknown`,
+`pending`, `approved`, `declined`, `cancelled` e `failed`. A coluna nullable
+`gateway_status` guarda somente um status validado recebido da gateway:
+`pending`, `approved`, `declined`, `cancelled` ou `failed`. O ID remoto da
+gateway também pode ser nulo enquanto existe apenas uma intenção local.
+
+A migration adiciona esses campos sem remover registros e preenche
+`gateway_status` dos pagamentos existentes quando o status atual é compatível.
+Essa alteração prepara o schema; a criação da intenção antes da chamada remota
+e a sincronização com Appointment serão implementadas em uma etapa posterior.
+
 As transações nesse ambiente são simuladas e não representam pagamentos reais.
 
 ### Limitação do ambiente Staging

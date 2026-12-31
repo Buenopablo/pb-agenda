@@ -43,6 +43,10 @@ export class PaymentService {
       return null;
     }
 
+    if (payment.gatewayPaymentId === null) {
+      return payment;
+    }
+
     const pix = await this.gateway.getPix(payment.gatewayPaymentId);
 
     // Um pagamento aprovado não pode voltar para pendente.

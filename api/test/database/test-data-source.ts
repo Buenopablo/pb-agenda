@@ -13,6 +13,7 @@ import { CreateCustomersTable1798589540206 } from "../../src/database/migrations
 import { CreateAppointmentsTable1798590903964 } from "../../src/database/migrations/1798590903964-CreateAppointmentsTable.js";
 import { AddCustomerAddressFields1798594979939 } from "../../src/database/migrations/1798594979939-AddCustomerAddressFields.js";
 import { CreatePaymentsTable1798596002968 } from "../../src/database/migrations/1798596002968-CreatePaymentsTable.js";
+import { AddPaymentIntentStates1798736526419 } from "../../src/database/migrations/1798736526419-AddPaymentIntentStates.js";
 
 dotenv.config({
   path: path.resolve(process.cwd(), ".env"),
@@ -41,5 +42,6 @@ export const TestDataSource = new DataSource({
     CreateAppointmentsTable1798590903964,
     AddCustomerAddressFields1798594979939,
     CreatePaymentsTable1798596002968,
+    AddPaymentIntentStates1798736526419,
   ],
 });

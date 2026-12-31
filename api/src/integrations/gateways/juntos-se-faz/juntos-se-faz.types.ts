@@ -1,4 +1,6 @@
-export type PixStatus = "pending" | "approved" | "declined" | "cancelled";
+import type { GatewayPaymentStatus } from "../../../modules/payments/entities/payment.entity.js";
+
+export type PixStatus = GatewayPaymentStatus;
 
 export interface CreatePixRequest {
   amount: number;
