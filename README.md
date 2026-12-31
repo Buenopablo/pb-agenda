@@ -133,9 +133,16 @@ Instale as dependências:
 pnpm install
 ```
 
-Configure as variáveis de ambiente utilizando os arquivos `.env.example` como referência.
+Crie os arquivos locais de ambiente a partir dos exemplos:
 
-Crie os arquivos `.env` necessários para a API e para o frontend.
+```bash
+cp api/.env.example api/.env
+cp web/.env.example web/.env
+```
+
+O `.env` da API contém as configurações do PostgreSQL e da gateway. Preencha
+`JUNTOS_SE_FAZ_TOKEN` com o token de Staging para habilitar a criação e consulta
+de pagamentos. O frontend usa `VITE_API_URL` para localizar a API.
 
 **Atenção:** nunca publique tokens ou credenciais reais no repositório.
 
@@ -143,13 +150,21 @@ Crie os arquivos `.env` necessários para a API e para o frontend.
 
 O PostgreSQL é executado através do Docker Compose.
 
-Inicie o banco:
+Inicie o banco e aplique o schema e o catálogo inicial:
 
 ```bash
-docker compose up -d
+docker compose up -d --wait
+pnpm --filter api db:migrate
+pnpm --filter api db:seed
 ```
 
-Verifique os containers:
+`db:migrate` aplica somente migrations pendentes. Pode ser executado novamente
+sem reaplicar migrations já registradas. `db:seed` insere os serviços iniciais
+aprovados quando ainda não existem e preserva os dados de serviços existentes.
+Os dois comandos são explícitos; iniciar a API não altera o schema nem popula
+o catálogo.
+
+Verifique o container do PostgreSQL:
 
 ```bash
 docker compose ps
@@ -164,7 +179,10 @@ A configuração padrão utiliza:
 | Database     | pb_agenda |
 | Usuário      | pb_agenda |
 
-As tabelas são gerenciadas através das migrations do TypeORM, mantendo `synchronize` desabilitado.
+As tabelas são gerenciadas através das migrations do TypeORM, mantendo
+`synchronize` desabilitado. O Compose cria o banco quando inicializa um volume
+novo; em instalações com volume existente, os dados persistem entre reinícios.
+Não remova o volume para aplicar migrations.
 
 ## Desenvolvimento
 
@@ -176,7 +194,10 @@ Inicie a API a partir da raiz do monorepo:
 pnpm dev:api
 ```
 
-A API utiliza a porta configurada pela variável `PORT`, com valor padrão documentado no arquivo `.env.example`.
+A API utiliza a porta configurada pela variável `PORT`, com valor padrão
+documentado no arquivo `.env.example`. Antes da primeira inicialização, execute
+`pnpm --filter api db:migrate` e `pnpm --filter api db:seed`, conforme a seção
+Banco de dados.
 
 ### Frontend
 
