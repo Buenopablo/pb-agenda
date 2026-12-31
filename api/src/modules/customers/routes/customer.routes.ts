@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { CustomerController } from "../controllers/customer.controller.js";
+import { validateUuidParam } from "../../../shared/middleware/validate-uuid-param.js";
 
 const customerRoutes = Router();
 
@@ -71,7 +72,11 @@ customerRoutes.get("/", (req, res) => customerController.findAll(req, res));
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  */
-customerRoutes.get("/:id", (req, res) => customerController.findById(req, res));
+customerRoutes.get(
+  "/:id",
+  validateUuidParam("customer"),
+  (req, res) => customerController.findById(req, res),
+);
 
 /**
  * @openapi

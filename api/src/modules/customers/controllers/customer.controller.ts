@@ -36,13 +36,7 @@ export class CustomerController {
 
   async findById(req: Request, res: Response): Promise<Response> {
     try {
-      const id = req.params.id;
-
-      if (typeof id !== "string") {
-        return res.status(400).json({
-          message: "Invalid customer ID",
-        });
-      }
+      const id = String(req.params.id);
 
       const customer = await this.customerService.findById(id);
 

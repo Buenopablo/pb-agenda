@@ -25,13 +25,7 @@ export class PaymentController {
 
   async findById(req: Request, res: Response): Promise<Response> {
     try {
-      const { id } = req.params;
-
-      if (typeof id !== "string") {
-        return res.status(400).json({
-          message: "Invalid payment ID",
-        });
-      }
+      const id = String(req.params.id);
 
       const payment = await this.paymentService.findById(id);
 
@@ -53,13 +47,7 @@ export class PaymentController {
 
   async syncStatus(req: Request, res: Response): Promise<Response> {
     try {
-      const { id } = req.params;
-
-      if (typeof id !== "string") {
-        return res.status(400).json({
-          message: "Invalid payment ID",
-        });
-      }
+      const id = String(req.params.id);
 
       const payment = await this.paymentService.syncStatus(id);
 

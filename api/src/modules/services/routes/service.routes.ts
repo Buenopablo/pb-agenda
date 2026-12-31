@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { ServiceController } from "../controllers/service.controller.js";
+import { validateUuidParam } from "../../../shared/middleware/validate-uuid-param.js";
 
 const serviceRoutes = Router();
 
@@ -115,6 +116,10 @@ serviceRoutes.post("/", (req, res) => serviceController.create(req, res));
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  */
-serviceRoutes.get("/:id", (req, res) => serviceController.findById(req, res));
+serviceRoutes.get(
+  "/:id",
+  validateUuidParam("service"),
+  (req, res) => serviceController.findById(req, res),
+);
 
 export { serviceRoutes };

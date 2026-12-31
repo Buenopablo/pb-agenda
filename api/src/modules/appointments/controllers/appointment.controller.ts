@@ -35,11 +35,7 @@ export class AppointmentController {
 
   async findById(req: Request, res: Response) {
     try {
-      const { id } = req.params;
-
-      if (typeof id !== "string") {
-        return res.status(400).json({ message: "Invalid appointment ID" });
-      }
+      const id = String(req.params.id);
 
       const appointment = await appointmentService.findById(id);
 

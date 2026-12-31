@@ -32,13 +32,7 @@ export class ServiceController {
 
   async findById(req: Request, res: Response): Promise<Response> {
     try {
-      const id = req.params.id;
-
-      if (typeof id !== "string") {
-        return res.status(400).json({
-          message: "Invalid service ID",
-        });
-      }
+      const id = String(req.params.id);
 
       const service = await this.serviceService.findById(id);
 

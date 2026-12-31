@@ -13,7 +13,7 @@ describe("API response DTOs", () => {
   it("returns only frontend service fields from GET /services", async () => {
     jest.spyOn(ServiceService.prototype, "findAll").mockResolvedValue([
       {
-        id: "service-1",
+        id: "650e8400-e29b-41d4-a716-446655440000",
         name: "Higienização de sofá",
         description: "Descrição pública",
         price: "150.00",
@@ -25,7 +25,7 @@ describe("API response DTOs", () => {
     ]);
 
     jest.spyOn(ServiceService.prototype, "findById").mockResolvedValue({
-      id: "service-1",
+      id: "650e8400-e29b-41d4-a716-446655440000",
       name: "Higienização de sofá",
       description: "Descrição pública",
       price: "150.00",
@@ -35,7 +35,7 @@ describe("API response DTOs", () => {
       updatedAt: new Date("2026-01-02T00:00:00.000Z"),
     } as never);
     jest.spyOn(ServiceService.prototype, "create").mockResolvedValue({
-      id: "service-1",
+      id: "650e8400-e29b-41d4-a716-446655440000",
       name: "Higienização de sofá",
       description: "Descrição pública",
       price: "150.00",
@@ -46,7 +46,9 @@ describe("API response DTOs", () => {
     } as never);
 
     const response = await request(app).get("/services");
-    const detailResponse = await request(app).get("/services/service-1");
+    const detailResponse = await request(app).get(
+      "/services/650e8400-e29b-41d4-a716-446655440000",
+    );
     const createResponse = await request(app).post("/services").send({
       name: "Higienização de sofá",
       description: "Descrição pública",
@@ -56,7 +58,7 @@ describe("API response DTOs", () => {
 
     expect(response.status).toBe(200);
     const expected = {
-      id: "service-1",
+      id: "650e8400-e29b-41d4-a716-446655440000",
       name: "Higienização de sofá",
       description: "Descrição pública",
       price: "150.00",
@@ -71,7 +73,7 @@ describe("API response DTOs", () => {
 
   it("returns only id, name, and email after POST /customers", async () => {
     jest.spyOn(CustomerService.prototype, "create").mockResolvedValue({
-      id: "customer-1",
+      id: "750e8400-e29b-41d4-a716-446655440000",
       name: "Cliente Teste",
       email: "cliente@example.com",
       phone: "48999999999",
@@ -100,7 +102,7 @@ describe("API response DTOs", () => {
 
     expect(response.status).toBe(201);
     expect(response.body).toEqual({
-      id: "customer-1",
+      id: "750e8400-e29b-41d4-a716-446655440000",
       name: "Cliente Teste",
       email: "cliente@example.com",
     });
@@ -109,7 +111,7 @@ describe("API response DTOs", () => {
   it("returns only customer IDs from customer lookup endpoints", async () => {
     jest.spyOn(CustomerService.prototype, "findAll").mockResolvedValue([
       {
-        id: "customer-1",
+        id: "750e8400-e29b-41d4-a716-446655440000",
         name: "Cliente Teste",
         email: "cliente@example.com",
         phone: "48999999999",
@@ -117,7 +119,7 @@ describe("API response DTOs", () => {
       } as never,
     ]);
     jest.spyOn(CustomerService.prototype, "findById").mockResolvedValue({
-      id: "customer-1",
+      id: "750e8400-e29b-41d4-a716-446655440000",
       name: "Cliente Teste",
       email: "cliente@example.com",
       phone: "48999999999",
@@ -125,29 +127,38 @@ describe("API response DTOs", () => {
     } as never);
 
     const listResponse = await request(app).get("/customers");
-    const detailResponse = await request(app).get("/customers/customer-1");
+    const detailResponse = await request(app).get(
+      "/customers/750e8400-e29b-41d4-a716-446655440000",
+    );
 
     expect(listResponse.status).toBe(200);
-    expect(listResponse.body).toEqual([{ id: "customer-1" }]);
+    expect(listResponse.body).toEqual([
+      { id: "750e8400-e29b-41d4-a716-446655440000" },
+    ]);
     expect(detailResponse.status).toBe(200);
-    expect(detailResponse.body).toEqual({ id: "customer-1" });
+    expect(detailResponse.body).toEqual({
+      id: "750e8400-e29b-41d4-a716-446655440000",
+    });
   });
 
   it("limits appointment lookups and preserves only frontend fields on creation", async () => {
     const appointment = {
-      id: "appointment-1",
+      id: "850e8400-e29b-41d4-a716-446655440000",
       scheduledAt: new Date("2027-01-10T14:00:00.000Z"),
       price: "150.00",
       status: "pending",
       createdAt: new Date("2026-12-31T00:00:00.000Z"),
       updatedAt: new Date("2026-12-31T00:00:00.000Z"),
       customer: {
-        id: "customer-1",
+        id: "750e8400-e29b-41d4-a716-446655440000",
         name: "Cliente Teste",
         email: "cliente@example.com",
         phone: "48999999999",
       },
-      service: { id: "service-1", name: "Serviço interno" },
+      service: {
+        id: "650e8400-e29b-41d4-a716-446655440000",
+        name: "Serviço interno",
+      },
     } as never;
     jest
       .spyOn(AppointmentService.prototype, "findAll")
@@ -160,16 +171,18 @@ describe("API response DTOs", () => {
       .mockResolvedValue(appointment);
 
     const listResponse = await request(app).get("/appointments");
-    const detailResponse = await request(app).get("/appointments/appointment-1");
+    const detailResponse = await request(app).get(
+      "/appointments/850e8400-e29b-41d4-a716-446655440000",
+    );
     const createResponse = await request(app).post("/appointments").send({
       customerId: "550e8400-e29b-41d4-a716-446655440000",
       serviceId: "650e8400-e29b-41d4-a716-446655440000",
       scheduledAt: "2027-01-10T11:00:00-03:00",
     });
 
-    const expectedLookup = { id: "appointment-1" };
+    const expectedLookup = { id: "850e8400-e29b-41d4-a716-446655440000" };
     const expectedCreated = {
-      id: "appointment-1",
+      id: "850e8400-e29b-41d4-a716-446655440000",
       scheduledAt: "2027-01-10T14:00:00.000Z",
       status: "pending",
     };

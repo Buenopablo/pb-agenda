@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { AppointmentController } from "../controllers/appointment.controller.js";
+import { validateUuidParam } from "../../../shared/middleware/validate-uuid-param.js";
 
 const appointmentRoutes = Router();
 const appointmentController = new AppointmentController();
@@ -140,8 +141,10 @@ appointmentRoutes.get("/availability", (req, res) =>
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  */
-appointmentRoutes.get("/:id", (req, res) =>
-  appointmentController.findById(req, res),
+appointmentRoutes.get(
+  "/:id",
+  validateUuidParam("appointment"),
+  (req, res) => appointmentController.findById(req, res),
 );
 
 /**

@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { PaymentController } from "../controllers/payment.controller.js";
+import { validateUuidParam } from "../../../shared/middleware/validate-uuid-param.js";
 
 const paymentRoutes = Router();
 
@@ -73,8 +74,10 @@ paymentRoutes.post("/", (req, res) => paymentController.create(req, res));
  *       502:
  *         description: Falha ao sincronizar o status com o gateway.
  */
-paymentRoutes.post("/:id/status", (req, res) =>
-  paymentController.syncStatus(req, res),
+paymentRoutes.post(
+  "/:id/status",
+  validateUuidParam("payment"),
+  (req, res) => paymentController.syncStatus(req, res),
 );
 
 /**
@@ -91,6 +94,7 @@ paymentRoutes.post("/:id/status", (req, res) =>
  *         required: true
  *         schema:
  *           type: string
+ *           format: uuid
  *         description: Identificador do pagamento.
  *     responses:
  *       200:
@@ -106,6 +110,10 @@ paymentRoutes.post("/:id/status", (req, res) =>
  *       500:
  *         description: Erro interno do servidor.
  */
-paymentRoutes.get("/:id", (req, res) => paymentController.findById(req, res));
+paymentRoutes.get(
+  "/:id",
+  validateUuidParam("payment"),
+  (req, res) => paymentController.findById(req, res),
+);
 
 export { paymentRoutes };

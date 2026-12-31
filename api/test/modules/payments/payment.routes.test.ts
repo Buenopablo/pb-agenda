@@ -13,7 +13,7 @@ describe("Payment Routes", () => {
 
     it("should create a payment and return 201", async () => {
       const payment = {
-        id: "payment-123",
+        id: "950e8400-e29b-41d4-a716-446655440000",
         amount: "230.00",
         status: "pending",
         pixCode: "pix-copy-paste",
@@ -119,7 +119,7 @@ describe("Payment Routes", () => {
   describe("GET /payments/:id", () => {
     it("should return a payment when it exists", async () => {
       const payment = {
-        id: "payment-123",
+        id: "950e8400-e29b-41d4-a716-446655440000",
         amount: "230.00",
         status: "pending",
         pixCode: "private-pix-code",
@@ -134,7 +134,9 @@ describe("Payment Routes", () => {
         .spyOn(PaymentService.prototype, "findById")
         .mockResolvedValue(payment as never);
 
-      const response = await request(app).get("/payments/payment-123");
+      const response = await request(app).get(
+        "/payments/950e8400-e29b-41d4-a716-446655440000",
+      );
 
       expect(response.status).toBe(200);
       expect(response.body).toEqual({ id: payment.id, status: payment.status });
@@ -143,7 +145,9 @@ describe("Payment Routes", () => {
     it("should return 404 when payment does not exist", async () => {
       jest.spyOn(PaymentService.prototype, "findById").mockResolvedValue(null);
 
-      const response = await request(app).get("/payments/payment-123");
+      const response = await request(app).get(
+        "/payments/950e8400-e29b-41d4-a716-446655440000",
+      );
 
       expect(response.status).toBe(404);
       expect(response.body.message).toBe("Payment not found");
@@ -156,7 +160,9 @@ describe("Payment Routes", () => {
 
       jest.spyOn(console, "error").mockImplementation(() => {});
 
-      const response = await request(app).get("/payments/payment-123");
+      const response = await request(app).get(
+        "/payments/950e8400-e29b-41d4-a716-446655440000",
+      );
 
       expect(response.status).toBe(500);
       expect(response.body.message).toBe("Internal server error");
@@ -166,7 +172,7 @@ describe("Payment Routes", () => {
   describe("POST /payments/:id/status", () => {
     it("should synchronize payment status and return 200", async () => {
       const payment = {
-        id: "payment-123",
+        id: "950e8400-e29b-41d4-a716-446655440000",
         amount: "230.00",
         status: "approved",
         pixCode: "pix-copy-paste",
@@ -181,7 +187,9 @@ describe("Payment Routes", () => {
         .spyOn(PaymentService.prototype, "syncStatus")
         .mockResolvedValue(payment as never);
 
-      const response = await request(app).post("/payments/payment-123/status");
+      const response = await request(app).post(
+        "/payments/950e8400-e29b-41d4-a716-446655440000/status",
+      );
 
       expect(response.status).toBe(200);
       expect(response.body).toEqual({
@@ -198,7 +206,9 @@ describe("Payment Routes", () => {
         .spyOn(PaymentService.prototype, "syncStatus")
         .mockResolvedValue(null);
 
-      const response = await request(app).post("/payments/payment-123/status");
+      const response = await request(app).post(
+        "/payments/950e8400-e29b-41d4-a716-446655440000/status",
+      );
 
       expect(response.status).toBe(404);
       expect(response.body.message).toBe("Payment not found");
@@ -211,7 +221,9 @@ describe("Payment Routes", () => {
 
       jest.spyOn(console, "error").mockImplementation(() => {});
 
-      const response = await request(app).post("/payments/payment-123/status");
+      const response = await request(app).post(
+        "/payments/950e8400-e29b-41d4-a716-446655440000/status",
+      );
 
       expect(response.status).toBe(502);
       expect(response.body.message).toBe(
