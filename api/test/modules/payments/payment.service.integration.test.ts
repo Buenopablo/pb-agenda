@@ -297,7 +297,7 @@ describe("PaymentService integration", () => {
     );
 
     // Documenta o comportamento atual observado no Staging:
-    // o serviço aceita o status retornado e sobrescreve o status local.
-    expect(subsequentPayment?.status).toBe(PaymentStatus.PENDING);
+    // Um pagamento aprovado permanece aprovado mesmo que o Staging retorne pending.
+    expect(subsequentPayment?.status).toBe(PaymentStatus.APPROVED);
   });
 });

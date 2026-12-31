@@ -45,7 +45,11 @@ export class PaymentService {
 
     const pix = await this.gateway.getPix(payment.gatewayPaymentId);
 
-    payment.status = pix.status as PaymentStatus;
+    // Um pagamento aprovado não pode voltar para pendente.
+    if (payment.status !== "approved") {
+      payment.status = pix.status as PaymentStatus;
+    }
+
     payment.pixCode = pix.pix_code ?? payment.pixCode;
     payment.simulated = pix.simulated;
 

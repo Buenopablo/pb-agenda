@@ -7,6 +7,9 @@ import {
   getAppointmentAvailability,
 } from "../../services/appointment-api";
 
+import type { Payment } from "../../types/payment";
+import { createPayment, syncPaymentStatus } from "../../services/payment-api";
+
 interface AppointmentSchedulerProps {
   customer: Customer;
   service: Service;
@@ -61,6 +64,10 @@ export function AppointmentScheduler({
   const [appointmentError, setAppointmentError] = useState("");
   const [appointment, setAppointment] = useState<Appointment | null>(null);
   const [dateError, setDateError] = useState("");
+  const [payment, setPayment] = useState<Payment | null>(null);
+  const [paymentError, setPaymentError] = useState("");
+  const [checkingPayment, setCheckingPayment] = useState(false);
+  const [copySuccess, setCopySuccess] = useState(false);
 
   useEffect(() => {
     if (!date) return;
@@ -132,6 +139,8 @@ export function AppointmentScheduler({
 
     setCreating(true);
     setAppointmentError("");
+    setPaymentError("");
+    setPayment(null);
 
     try {
       const createdAppointment = await createAppointment({
@@ -141,6 +150,17 @@ export function AppointmentScheduler({
       });
 
       setAppointment(createdAppointment);
+
+      try {
+        const createdPayment = await createPayment(createdAppointment.id);
+        setPayment(createdPayment);
+      } catch (error) {
+        setPaymentError(
+          error instanceof Error
+            ? error.message
+            : "O agendamento foi realizado, mas não foi possível gerar o Pix.",
+        );
+      }
     } catch (error) {
       setAppointmentError(
         error instanceof Error
@@ -148,7 +168,6 @@ export function AppointmentScheduler({
           : "Não foi possível confirmar o agendamento.",
       );
 
-      // Atualiza a disponibilidade caso outro cliente tenha reservado o horário.
       try {
         const slots = await getAppointmentAvailability(date, service.id);
         const filteredSlots = filterAvailableSlots(slots, date);
@@ -159,11 +178,63 @@ export function AppointmentScheduler({
           setSelectedSlot("");
         }
       } catch {
-        // A mensagem original do erro de criação é preservada.
+        // Preserva a mensagem original do erro.
       }
     } finally {
       setCreating(false);
     }
+  }
+
+  async function handleCheckPayment() {
+    if (!payment) return;
+
+    setCheckingPayment(true);
+    setPaymentError("");
+
+    try {
+      const updatedPayment = await syncPaymentStatus(payment.id);
+
+      // Evita regredir visualmente de aprovado para pendente.
+      setPayment((current) => {
+        if (current?.status === "approved") {
+          return current;
+        }
+
+        return updatedPayment;
+      });
+    } catch (error) {
+      setPaymentError(
+        error instanceof Error
+          ? error.message
+          : "Não foi possível consultar o pagamento.",
+      );
+    } finally {
+      setCheckingPayment(false);
+    }
+  }
+
+  async function handleCopyPixCode() {
+    if (!payment?.pixCode) return;
+
+    try {
+      await navigator.clipboard.writeText(payment.pixCode);
+      setCopySuccess(true);
+
+      window.setTimeout(() => setCopySuccess(false), 2500);
+    } catch {
+      setPaymentError("Não foi possível copiar o código Pix.");
+    }
+  }
+
+  function formatPaymentStatus(status: Payment["status"]): string {
+    const labels: Record<Payment["status"], string> = {
+      pending: "Aguardando pagamento",
+      approved: "Pagamento aprovado",
+      declined: "Pagamento recusado",
+      cancelled: "Pagamento cancelado",
+    };
+
+    return labels[status];
   }
 
   if (appointment) {
@@ -193,6 +264,80 @@ export function AppointmentScheduler({
           <p>
             <strong>Protocolo:</strong> {appointment.id}
           </p>
+        </div>
+        <div className="mt-6 rounded-xl border border-pb-green/20 bg-white p-5">
+          <h4 className="text-lg font-bold text-pb-green">Pagamento via Pix</h4>
+
+          {payment ? (
+            <>
+              <p className="mt-3 text-sm text-pb-text/70">
+                Valor:
+                <strong className="ml-2 text-pb-text">
+                  {Number(payment.amount).toLocaleString("pt-BR", {
+                    style: "currency",
+                    currency: "BRL",
+                  })}
+                </strong>
+              </p>
+
+              <p className="mt-2 text-sm text-pb-text/70">
+                Status: <strong>{formatPaymentStatus(payment.status)}</strong>
+              </p>
+
+              {payment.simulated && (
+                <p className="mt-2 text-xs text-amber-700">
+                  Pagamento em ambiente de simulação.
+                </p>
+              )}
+
+              {payment.pixCode && (
+                <div className="mt-4">
+                  <label className="block text-sm font-semibold text-pb-text">
+                    Código Pix copia e cola
+                  </label>
+
+                  <textarea
+                    readOnly
+                    value={payment.pixCode}
+                    rows={4}
+                    className="mt-2 w-full rounded-lg border border-pb-green/20 bg-pb-green/5 p-3 text-xs text-pb-text"
+                  />
+
+                  <button
+                    type="button"
+                    onClick={handleCopyPixCode}
+                    className="mt-3 w-full rounded-lg border border-pb-green px-4 py-3 font-semibold text-pb-green transition hover:bg-pb-green/5"
+                  >
+                    {copySuccess ? "Código copiado!" : "Copiar código Pix"}
+                  </button>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={handleCheckPayment}
+                disabled={checkingPayment || payment.status === "approved"}
+                className="mt-3 w-full rounded-lg bg-pb-green px-4 py-3 font-semibold text-white transition hover:bg-pb-green-dark disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {checkingPayment
+                  ? "Consultando..."
+                  : payment.status === "approved"
+                    ? "Pagamento aprovado"
+                    : "Verificar pagamento"}
+              </button>
+            </>
+          ) : (
+            <p className="mt-3 text-sm text-pb-text/70">
+              O agendamento foi registrado, mas o pagamento Pix não está
+              disponível neste momento.
+            </p>
+          )}
+
+          {paymentError && (
+            <p role="alert" className="mt-3 text-sm text-red-600">
+              {paymentError}
+            </p>
+          )}
         </div>
         <button
           type="button"
