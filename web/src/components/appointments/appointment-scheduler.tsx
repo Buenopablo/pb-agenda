@@ -16,17 +16,20 @@ interface AppointmentSchedulerProps {
   onNewAppointment: () => void;
 }
 
-function getTodayDate(): string {
-  const today = new Date();
-  const year = today.getFullYear();
-  const month = String(today.getMonth() + 1).padStart(2, "0");
-  const day = String(today.getDate()).padStart(2, "0");
+function getBusinessDate(): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
 
-  return `${year}-${month}-${day}`;
+  return `${values.year}-${values.month}-${values.day}`;
 }
 
 function filterAvailableSlots(slots: string[], date: string): string[] {
-  if (date !== getTodayDate()) {
+  if (date !== getBusinessDate()) {
     return slots;
   }
 
@@ -122,9 +125,9 @@ export function AppointmentScheduler({
       return;
     }
 
-    const selectedDate = new Date(`${value}T12:00:00`);
+    const selectedDate = new Date(`${value}T12:00:00Z`);
 
-    if (selectedDate.getDay() === 0) {
+    if (selectedDate.getUTCDay() === 0) {
       setDate("");
       setDateError("Não realizamos agendamentos aos domingos.");
       return;
@@ -439,7 +442,7 @@ export function AppointmentScheduler({
         <input
           type="date"
           value={date}
-          min={getTodayDate()}
+          min={getBusinessDate()}
           onChange={(event) => handleDateChange(event.target.value)}
           className="w-full rounded-lg border border-pb-green/20 px-4 py-3 outline-none transition focus:border-pb-green focus:ring-2 focus:ring-pb-green/10 md:max-w-sm"
         />
