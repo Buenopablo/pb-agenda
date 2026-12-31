@@ -5,3 +5,8 @@ export const createAppointmentSchema = z.object({
   serviceId: z.uuid(),
   scheduledAt: z.iso.datetime({ offset: true }),
 });
+
+export const appointmentAvailabilitySchema = z.object({
+  date: z.iso.date(),
+  serviceId: z.uuid(),
+});

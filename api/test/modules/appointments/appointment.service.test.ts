@@ -138,10 +138,79 @@ describe("AppointmentService", () => {
     });
   });
 
+  describe("getAvailability", () => {
+    const serviceId = "service-1";
+
+    const service = {
+      id: serviceId,
+      name: "Sofa cleaning",
+      price: "150.00",
+      active: true,
+      durationMinutes: 60,
+    } as Service;
+
+    function configureAvailabilityRepositories() {
+      getRepositorySpy
+        .mockReturnValueOnce(mockServiceRepository as never)
+        .mockReturnValueOnce(mockAppointmentRepository as never);
+
+      mockServiceRepository.findOne.mockResolvedValue(service);
+      mockAppointmentRepository.find.mockResolvedValue([]);
+    }
+
+    it("should return available slots on a business day", async () => {
+      configureAvailabilityRepositories();
+
+      const result = await appointmentService.getAvailability(
+        "2027-01-11",
+        serviceId,
+      );
+
+      expect(result).toHaveLength(19);
+      expect(result[0]).toBe("2027-01-11T11:00:00.000Z");
+      expect(result[result.length - 1]).toBe("2027-01-11T20:00:00.000Z");
+    });
+
+    it("should return an empty array on Sundays", async () => {
+      const result = await appointmentService.getAvailability(
+        "2027-01-10",
+        serviceId,
+      );
+
+      expect(result).toEqual([]);
+      expect(mockServiceRepository.findOne).not.toHaveBeenCalled();
+    });
+
+    it("should not return slots that overlap existing appointments", async () => {
+      configureAvailabilityRepositories();
+
+      const existingAppointment = {
+        id: "appointment-existing",
+        scheduledAt: new Date("2027-01-11T13:30:00.000Z"),
+        status: "pending",
+        service: {
+          durationMinutes: 60,
+        } as Service,
+      } as Appointment;
+
+      mockAppointmentRepository.find.mockResolvedValue([existingAppointment]);
+
+      const result = await appointmentService.getAvailability(
+        "2027-01-11",
+        serviceId,
+      );
+
+      expect(result).not.toContain("2027-01-11T13:00:00.000Z");
+      expect(result).not.toContain("2027-01-11T13:30:00.000Z");
+      expect(result).not.toContain("2027-01-11T14:00:00.000Z");
+      expect(result).toContain("2027-01-11T14:30:00.000Z");
+    });
+  });
+
   describe("create", () => {
     const customerId = "customer-1";
     const serviceId = "service-1";
-    const scheduledAt = new Date("2027-01-10T14:00:00.000Z");
+    const scheduledAt = new Date("2027-01-11T14:00:00.000Z");
 
     const customer = {
       id: customerId,
@@ -153,6 +222,7 @@ describe("AppointmentService", () => {
       name: "Sofa cleaning",
       price: "150.00",
       active: true,
+      durationMinutes: 60,
     } as Service;
 
     const appointment = {
@@ -167,7 +237,37 @@ describe("AppointmentService", () => {
       getRepositorySpy
         .mockReturnValueOnce(mockCustomerRepository as never)
         .mockReturnValueOnce(mockServiceRepository as never);
+
+      mockAppointmentRepository.find.mockResolvedValue([]);
     }
+
+    it("should reject an appointment when the time overlaps an existing appointment", async () => {
+      configureCreateRepositories();
+
+      mockCustomerRepository.findOne.mockResolvedValue(customer);
+      mockServiceRepository.findOne.mockResolvedValue(service);
+
+      const existingAppointment = {
+        id: "appointment-existing",
+        scheduledAt: new Date("2027-01-11T13:30:00.000Z"),
+        status: "pending",
+        service: {
+          durationMinutes: 60,
+        } as Service,
+      } as Appointment;
+
+      mockAppointmentRepository.find.mockResolvedValue([existingAppointment]);
+
+      await expect(
+        appointmentService.create({
+          customerId,
+          serviceId,
+          scheduledAt,
+        }),
+      ).rejects.toThrow("Appointment time unavailable");
+
+      expect(mockAppointmentRepository.save).not.toHaveBeenCalled();
+    });
 
     it("should create an appointment with valid customer and service", async () => {
       configureCreateRepositories();

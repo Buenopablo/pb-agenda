@@ -1,6 +1,9 @@
 import { Request, Response } from "express";
 import { AppointmentService } from "../services/appointment.service.js";
-import { createAppointmentSchema } from "../schemas/appointment.schema.js";
+import {
+  appointmentAvailabilitySchema,
+  createAppointmentSchema,
+} from "../schemas/appointment.schema.js";
 
 const appointmentService = new AppointmentService();
 
@@ -8,14 +11,10 @@ export class AppointmentController {
   async findAll(_req: Request, res: Response) {
     try {
       const appointments = await appointmentService.findAll();
-
       return res.status(200).json(appointments);
     } catch (error) {
       console.error("Error listing appointments:", error);
-
-      return res.status(500).json({
-        message: "Internal server error",
-      });
+      return res.status(500).json({ message: "Internal server error" });
     }
   }
 
@@ -24,26 +23,44 @@ export class AppointmentController {
       const { id } = req.params;
 
       if (typeof id !== "string") {
-        return res.status(400).json({
-          message: "Invalid appointment ID",
-        });
+        return res.status(400).json({ message: "Invalid appointment ID" });
       }
 
       const appointment = await appointmentService.findById(id);
 
       if (!appointment) {
-        return res.status(404).json({
-          message: "Appointment not found",
-        });
+        return res.status(404).json({ message: "Appointment not found" });
       }
 
       return res.status(200).json(appointment);
     } catch (error) {
       console.error("Error finding appointment:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  }
 
-      return res.status(500).json({
-        message: "Internal server error",
+  async getAvailability(req: Request, res: Response) {
+    const validation = appointmentAvailabilitySchema.safeParse(req.query);
+
+    if (!validation.success) {
+      return res.status(400).json({
+        message: "Invalid availability query",
+        errors: validation.error.issues,
       });
+    }
+
+    try {
+      const { date, serviceId } = validation.data;
+      const slots = await appointmentService.getAvailability(date, serviceId);
+
+      return res.status(200).json(slots);
+    } catch (error) {
+      if (error instanceof Error && error.message === "Service not found") {
+        return res.status(404).json({ message: error.message });
+      }
+
+      console.error("Error checking appointment availability:", error);
+      return res.status(500).json({ message: "Internal server error" });
     }
   }
 
@@ -70,17 +87,23 @@ export class AppointmentController {
           error.message === "Customer not found" ||
           error.message === "Service not found"
         ) {
-          return res.status(404).json({
-            message: error.message,
-          });
+          return res.status(404).json({ message: error.message });
+        }
+
+        if (
+          error.message === "Invalid appointment date" ||
+          error.message === "Invalid appointment time"
+        ) {
+          return res.status(400).json({ message: error.message });
+        }
+
+        if (error.message === "Appointment time unavailable") {
+          return res.status(409).json({ message: error.message });
         }
       }
 
       console.error("Error creating appointment:", error);
-
-      return res.status(500).json({
-        message: "Internal server error",
-      });
+      return res.status(500).json({ message: "Internal server error" });
     }
   }
 }

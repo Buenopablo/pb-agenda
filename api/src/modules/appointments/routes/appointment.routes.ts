@@ -8,6 +8,10 @@ appointmentRoutes.get("/", (req, res) =>
   appointmentController.findAll(req, res),
 );
 
+appointmentRoutes.get("/availability", (req, res) =>
+  appointmentController.getAvailability(req, res),
+);
+
 appointmentRoutes.get("/:id", (req, res) =>
   appointmentController.findById(req, res),
 );

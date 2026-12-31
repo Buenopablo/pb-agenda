@@ -208,21 +208,58 @@ A comunicação com a API é realizada utilizando a API nativa fetch do JavaScri
 
 ### Endpoints principais
 
-| Método | Endpoint               | Descrição                         |
-| ------ | ---------------------- | --------------------------------- |
-| GET    | `/health`              | Verifica a disponibilidade da API |
-| GET    | `/services`            | Lista serviços                    |
-| GET    | `/services/:id`        | Consulta um serviço               |
-| POST   | `/services`            | Cadastra um serviço               |
-| GET    | `/customers`           | Lista clientes                    |
-| GET    | `/customers/:id`       | Consulta um cliente               |
-| POST   | `/customers`           | Cadastra um cliente               |
-| GET    | `/appointments`        | Lista agendamentos                |
-| GET    | `/appointments/:id`    | Consulta um agendamento           |
-| POST   | `/appointments`        | Cria um agendamento               |
-| POST   | `/payments`            | Cria uma cobrança Pix             |
-| GET    | `/payments/:id`        | Consulta um pagamento             |
-| POST   | `/payments/:id/status` | Sincroniza o status com o gateway |
+| Método | Endpoint                     | Descrição                                                 |
+| ------ | ---------------------------- | --------------------------------------------------------- |
+| GET    | `/health`                    | Verifica a disponibilidade da API                         |
+| GET    | `/services`                  | Lista serviços                                            |
+| GET    | `/services/:id`              | Consulta um serviço                                       |
+| POST   | `/services`                  | Cadastra um serviço                                       |
+| GET    | `/customers`                 | Lista clientes                                            |
+| GET    | `/customers/:id`             | Consulta um cliente                                       |
+| POST   | `/customers`                 | Cadastra um cliente                                       |
+| GET    | `/appointments`              | Lista agendamentos                                        |
+| GET    | `/appointments/:id`          | Consulta um agendamento                                   |
+| POST   | `/appointments`              | Cria um agendamento                                       |
+| GET    | `/appointments/availability` | Consulta horários disponíveis para um serviço em uma data |
+| POST   | `/payments`                  | Cria uma cobrança Pix                                     |
+| GET    | `/payments/:id`              | Consulta um pagamento                                     |
+| POST   | `/payments/:id/status`       | Sincroniza o status com o gateway                         |
+
+### Disponibilidade de agendamentos
+
+A API disponibiliza horários para agendamento considerando a duração de cada serviço.
+
+Regras aplicadas:
+
+- Atendimento de segunda-feira a sábado.
+- Horário de funcionamento das 08h às 18h.
+- Domingo não possui disponibilidade.
+- Os horários são disponibilizados em intervalos de 30 minutos.
+- A duração do agendamento depende do serviço selecionado.
+- Agendamentos com status `pending` ou `confirmed` bloqueiam horários.
+- Agendamentos cancelados ou concluídos não bloqueiam horários.
+- A API valida conflitos antes de criar um agendamento.
+
+Para consultar os horários disponíveis:
+
+`GET /appointments/availability?date=2027-01-11&serviceId=UUID`
+
+Parâmetros:
+
+| Parâmetro   | Descrição                             |
+| ----------- | ------------------------------------- |
+| `date`      | Data desejada no formato `YYYY-MM-DD` |
+| `serviceId` | Identificador UUID do serviço         |
+
+A resposta retorna uma lista de datas e horários disponíveis em formato ISO 8601.
+
+Na criação de um agendamento, a API valida a data, o horário de funcionamento e a existência de conflitos.
+
+Possíveis respostas:
+
+- `400`: dados ou horário inválidos.
+- `404`: cliente ou serviço não encontrado.
+- `409`: horário indisponível por conflito com outro agendamento.
 
 ## Integração de pagamento
 
@@ -293,8 +330,9 @@ As migrations são executadas durante a inicialização dos testes. Os registros
 ### Resultado atual
 
 - 8 suítes de testes aprovadas.
-- 72 testes aprovados.
+- 76 testes aprovados.
 - Testes de integração com PostgreSQL aprovados.
+- Testes de disponibilidade e conflitos de agendamentos.
 
 ## Build
 
@@ -325,6 +363,9 @@ pnpm --filter web build
 - [x] Módulo de agendamentos.
 - [x] Integração com gateway Juntos Se Faz (Pix).
 - [x] Criação e consulta de pagamentos.
+- [x] Consulta de horários disponíveis por serviço e data.
+- [x] Validação de horário de funcionamento.
+- [x] Prevenção de conflitos entre agendamentos.
 - [x] Sincronização de status dos pagamentos.
 
 ### Testes
@@ -339,6 +380,8 @@ pnpm --filter web build
 - [x] Testes do cliente de integração Juntos Se Faz.
 - [x] Testes de integração com PostgreSQL.
 - [x] Testes de persistência e sincronização de pagamentos.
+- [x] Testes de disponibilidade de horários.
+- [x] Testes de conflitos entre agendamentos.
 
 ### Frontend
 
