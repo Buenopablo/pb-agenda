@@ -40,7 +40,6 @@ function App() {
   }
 
   function handleNewAppointment() {
-    setCustomer(null);
     setCustomerError("");
     setSelectedService(null);
   }
