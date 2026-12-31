@@ -64,7 +64,6 @@ export class PaymentController {
       return res.status(200).json(toPaymentResponse(payment));
     } catch (error) {
       console.error("Payment status synchronization failed", {
-        paymentId: id,
         ...summarizeError(error),
       });
 

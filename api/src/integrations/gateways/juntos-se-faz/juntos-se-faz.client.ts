@@ -1,8 +1,10 @@
 import {
   GatewayRequestNotStartedError,
-  parsePixResponse,
+  parseCreatePixResponse,
+  parseGetPixResponse,
+  type CreatePixResponse,
   type CreatePixRequest,
-  type PixResponse,
+  type GetPixResponse,
 } from "./juntos-se-faz.types.js";
 
 export class JuntosSeFazClient {
@@ -19,7 +21,7 @@ export class JuntosSeFazClient {
     return { baseUrl, apiToken };
   }
 
-  async getPix(id: string): Promise<PixResponse> {
+  async getPix(id: string): Promise<GetPixResponse> {
     const { baseUrl, apiToken } = this.getConfig();
 
     const response = await fetch(`${baseUrl}/pix/${id}`, {
@@ -37,10 +39,10 @@ export class JuntosSeFazClient {
     }
 
     const result: unknown = await response.json();
-    return parsePixResponse(result);
+    return parseGetPixResponse(result);
   }
 
-  async createPix(data: CreatePixRequest): Promise<PixResponse> {
+  async createPix(data: CreatePixRequest): Promise<CreatePixResponse> {
     const { baseUrl, apiToken } = this.getConfig();
 
     const response = await fetch(`${baseUrl}/pix`, {
@@ -59,6 +61,6 @@ export class JuntosSeFazClient {
     }
 
     const result: unknown = await response.json();
-    return parsePixResponse(result);
+    return parseCreatePixResponse(result);
   }
 }

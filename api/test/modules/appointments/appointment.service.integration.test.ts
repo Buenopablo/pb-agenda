@@ -23,8 +23,9 @@ import {
 import { PaymentService } from "../../../src/modules/payments/services/payment.service.js";
 import { Service } from "../../../src/modules/services/entities/service.entity.js";
 import type {
+  CreatePixResponse,
   CreatePixRequest,
-  PixResponse,
+  GetPixResponse,
 } from "../../../src/integrations/gateways/juntos-se-faz/juntos-se-faz.types.js";
 import type {
   DataSource,
@@ -47,7 +48,7 @@ function scheduledAt(localTime: string): Date {
 function createPaymentGateway() {
   return {
     createPix: jest.fn(
-      async (request: CreatePixRequest): Promise<PixResponse> => ({
+      async (request: CreatePixRequest): Promise<CreatePixResponse> => ({
         id: "gateway-payment-expiration-test",
         amount: request.amount,
         currency: request.currency,
@@ -59,7 +60,7 @@ function createPaymentGateway() {
         created_at: EXPIRATION_NOW.toISOString(),
       }),
     ),
-    getPix: jest.fn(async (): Promise<PixResponse> => ({
+    getPix: jest.fn(async (): Promise<GetPixResponse> => ({
       id: "gateway-payment-expiration-test",
       amount: 250,
       currency: "BRL",

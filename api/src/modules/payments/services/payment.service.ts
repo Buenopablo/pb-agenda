@@ -16,8 +16,10 @@ import {
   GatewayRequestNotStartedError,
   InvalidPixResponseCode,
   InvalidPixResponseError,
-  parsePixResponse,
-  type PixResponse,
+  parseCreatePixResponse,
+  parseGetPixResponse,
+  type CreatePixResponse,
+  type GetPixResponse,
 } from "../../../integrations/gateways/juntos-se-faz/juntos-se-faz.types.js";
 import { summarizeError } from "../../../shared/errors/safe-error-summary.js";
 
@@ -123,13 +125,13 @@ export class PaymentService {
       return payment;
     }
 
-    let pix: PixResponse;
+    let pix: GetPixResponse;
 
     try {
       const response: unknown = await this.gateway.getPix(
         payment.gatewayPaymentId,
       );
-      pix = parsePixResponse(response);
+      pix = parseGetPixResponse(response);
 
       if (pix.id !== payment.gatewayPaymentId) {
         throw new InvalidPixResponseError(
@@ -138,18 +140,43 @@ export class PaymentService {
         );
       }
 
-      if (pix.reference !== payment.reference) {
+      if (
+        pix.reference !== undefined &&
+        pix.reference !== payment.reference
+      ) {
         throw new InvalidPixResponseError(
           "Juntos Se Faz returned a different payment reference",
           InvalidPixResponseCode.GATEWAY_REFERENCE_MISMATCH,
         );
       }
+
+      if (
+        pix.amount !== undefined &&
+        pix.amount !== Number(payment.amount)
+      ) {
+        throw new InvalidPixResponseError(
+          "Juntos Se Faz returned a different payment amount",
+          InvalidPixResponseCode.GATEWAY_AMOUNT_MISMATCH,
+        );
+      }
+
+      if (pix.currency !== undefined && pix.currency !== "BRL") {
+        throw new InvalidPixResponseError(
+          "Juntos Se Faz returned a different payment currency",
+          InvalidPixResponseCode.GATEWAY_CURRENCY_MISMATCH,
+        );
+      }
     } catch (error) {
       if (error instanceof InvalidPixResponseError) {
-        console.warn("Payment gateway response rejected during synchronization", {
-          paymentId: payment.id,
-          code: error.code,
-        });
+        console.warn(
+          "Payment gateway response rejected during synchronization",
+          {
+            code: error.code,
+            ...(error.formatDiagnostics
+              ? { formatDiagnostics: error.formatDiagnostics }
+              : {}),
+          },
+        );
       }
 
       throw error;
@@ -304,7 +331,7 @@ export class PaymentService {
 
     const appointment = intent.appointment;
 
-    let pix: PixResponse;
+    let pix: CreatePixResponse;
     try {
       const response: unknown = await this.gateway.createPix({
         amount: Number(appointment.price),
@@ -313,7 +340,7 @@ export class PaymentService {
         method: "pix",
         description: `Pagamento do agendamento ${appointment.id}`,
       });
-      pix = parsePixResponse(response);
+      pix = parseCreatePixResponse(response);
 
       if (pix.reference !== reference) {
         throw new InvalidPixResponseError(
@@ -378,7 +405,7 @@ export class PaymentService {
   private async persistGatewayResponse(
     intent: Payment,
     appointment: Appointment,
-    pix: PixResponse,
+    pix: CreatePixResponse,
   ): Promise<Payment> {
     return this.dataSource.transaction(async (manager) => {
       const paymentRepository = manager.getRepository(Payment);

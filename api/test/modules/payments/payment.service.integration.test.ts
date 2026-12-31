@@ -24,8 +24,9 @@ import {
 import { PaymentService } from "../../../src/modules/payments/services/payment.service.js";
 import { AddPaymentIntentStates1798736526419 } from "../../../src/database/migrations/1798736526419-AddPaymentIntentStates.js";
 import type {
+  CreatePixResponse,
   CreatePixRequest,
-  PixResponse,
+  GetPixResponse,
 } from "../../../src/integrations/gateways/juntos-se-faz/juntos-se-faz.types.js";
 import {
   GatewayRequestNotStartedError,
@@ -134,7 +135,9 @@ async function expectMigratedPaymentSchemaUnchanged(
   expect(renamedEnum).toHaveLength(0);
 }
 
-function createPixResponse(overrides: Partial<PixResponse> = {}): PixResponse {
+function createPixResponse(
+  overrides: Partial<CreatePixResponse> = {},
+): CreatePixResponse {
   return {
     id: "gateway-payment-123",
     amount: 250,
@@ -153,13 +156,13 @@ function createPixResponse(overrides: Partial<PixResponse> = {}): PixResponse {
 function createGateway(initialResponse = createPixResponse()) {
   return {
     createPix: jest.fn(
-      async (data: CreatePixRequest): Promise<PixResponse> => ({
+      async (data: CreatePixRequest): Promise<CreatePixResponse> => ({
         ...initialResponse,
         reference: data.reference,
       }),
     ),
     getPix: jest.fn(
-      async (_id: string): Promise<PixResponse> => initialResponse,
+      async (_id: string): Promise<GetPixResponse> => initialResponse,
     ),
   };
 }
@@ -852,15 +855,19 @@ describe("PaymentService integration", () => {
 
     const createdPayment = (await paymentService.create(appointment.id)).payment;
 
-    gateway.getPix.mockResolvedValue(
-      createPixResponse({
-        id: createdPayment.gatewayPaymentId,
-        reference: createdPayment.reference,
-        status: "approved",
-        simulated: false,
-        pix_code: "updated-pix-code",
-      }),
-    );
+    const {
+      amount: _amount,
+      currency: _currency,
+      reference: _reference,
+      ...queryResponse
+    } = createPixResponse({
+      id: createdPayment.gatewayPaymentId,
+      reference: createdPayment.reference,
+      status: "approved",
+      simulated: false,
+      pix_code: "updated-pix-code",
+    });
+    gateway.getPix.mockResolvedValue(queryResponse);
 
     const updatedPayment = await paymentService.syncStatus(createdPayment.id);
 
@@ -879,6 +886,11 @@ describe("PaymentService integration", () => {
 
     expect(persistedPayment?.status).toBe(PaymentStatus.APPROVED);
     expect(persistedPayment?.pixCode).toBe("updated-pix-code");
+
+    const persistedAppointment = await TestDataSource.getRepository(
+      Appointment,
+    ).findOneBy({ id: appointment.id });
+    expect(persistedAppointment?.status).toBe(AppointmentStatus.CONFIRMED);
   });
 
   it("preserves the existing Pix code when the gateway does not return one", async () => {

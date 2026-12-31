@@ -20,7 +20,8 @@ import { JuntosSeFazClient } from "../../../src/integrations/gateways/juntos-se-
 import {
   InvalidPixResponseCode,
   InvalidPixResponseError,
-  type PixResponse,
+  type CreatePixResponse,
+  type GetPixResponse,
 } from "../../../src/integrations/gateways/juntos-se-faz/juntos-se-faz.types.js";
 
 const mockPaymentRepository = {
@@ -39,7 +40,7 @@ const mockAppointmentRepository = {
 };
 
 const mockGateway = {
-  getPix: jest.fn<(id: string) => Promise<PixResponse>>(),
+  getPix: jest.fn<(id: string) => Promise<GetPixResponse>>(),
   createPix:
     jest.fn<
       (data: {
@@ -48,7 +49,7 @@ const mockGateway = {
         reference: string;
         method: "pix";
         description?: string;
-      }) => Promise<PixResponse>
+      }) => Promise<CreatePixResponse>
     >(),
 };
 
@@ -138,12 +139,13 @@ describe("PaymentService", () => {
       } as Appointment,
       gatewayPaymentId: "gateway-1",
       reference: "PB-AGENDA-123",
+      amount: "150.00",
       status: PaymentStatus.PENDING,
       pixCode: "old-pix-code",
       simulated: true,
     } as Payment;
 
-    const pixResponse: PixResponse = {
+    const pixResponse: CreatePixResponse = {
       id: "gateway-1",
       amount: 150,
       currency: "BRL",
@@ -235,7 +237,17 @@ describe("PaymentService", () => {
     it("should classify and safely log an invalid response format", async () => {
       const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
       mockPaymentRepository.findOne.mockResolvedValue({ ...payment });
-      mockGateway.getPix.mockRejectedValue(new InvalidPixResponseError());
+      mockGateway.getPix.mockRejectedValue(
+        new InvalidPixResponseError(
+          undefined,
+          InvalidPixResponseCode.INVALID_RESPONSE_FORMAT,
+          {
+            responseType: "object",
+            missingFields: ["reference"],
+            invalidFields: [],
+          },
+        ),
+      );
 
       await expect(paymentService.syncStatus("payment-1")).rejects.toMatchObject({
         code: InvalidPixResponseCode.INVALID_RESPONSE_FORMAT,
@@ -244,10 +256,15 @@ describe("PaymentService", () => {
       expect(warnSpy).toHaveBeenCalledWith(
         "Payment gateway response rejected during synchronization",
         {
-          paymentId: "payment-1",
           code: InvalidPixResponseCode.INVALID_RESPONSE_FORMAT,
+          formatDiagnostics: {
+            responseType: "object",
+            missingFields: ["reference"],
+            invalidFields: [],
+          },
         },
       );
+      expect(JSON.stringify(warnSpy.mock.calls)).not.toContain("payment-1");
     });
 
     it("should classify and safely log a gateway payment ID mismatch", async () => {
@@ -265,11 +282,11 @@ describe("PaymentService", () => {
       expect(warnSpy).toHaveBeenCalledWith(
         "Payment gateway response rejected during synchronization",
         {
-          paymentId: "payment-1",
           code: InvalidPixResponseCode.GATEWAY_PAYMENT_ID_MISMATCH,
         },
       );
       expect(JSON.stringify(warnSpy.mock.calls)).not.toContain("remote-payment-id");
+      expect(JSON.stringify(warnSpy.mock.calls)).not.toContain("payment-1");
     });
 
     it("should classify and safely log a gateway reference mismatch", async () => {
@@ -287,11 +304,37 @@ describe("PaymentService", () => {
       expect(warnSpy).toHaveBeenCalledWith(
         "Payment gateway response rejected during synchronization",
         {
-          paymentId: "payment-1",
           code: InvalidPixResponseCode.GATEWAY_REFERENCE_MISMATCH,
         },
       );
       expect(JSON.stringify(warnSpy.mock.calls)).not.toContain("remote-reference");
+      expect(JSON.stringify(warnSpy.mock.calls)).not.toContain("payment-1");
+    });
+
+    it("should reject an optional gateway amount that differs from the local payment", async () => {
+      mockPaymentRepository.findOne.mockResolvedValue({ ...payment });
+      mockGateway.getPix.mockResolvedValue({
+        ...pixResponse,
+        amount: 200,
+      });
+
+      await expect(paymentService.syncStatus("payment-1")).rejects.toMatchObject({
+        code: InvalidPixResponseCode.GATEWAY_AMOUNT_MISMATCH,
+      });
+      expect(mockPaymentRepository.save).not.toHaveBeenCalled();
+    });
+
+    it("should reject an optional gateway currency that differs from BRL", async () => {
+      mockPaymentRepository.findOne.mockResolvedValue({ ...payment });
+      mockGateway.getPix.mockResolvedValue({
+        ...pixResponse,
+        currency: "USD",
+      });
+
+      await expect(paymentService.syncStatus("payment-1")).rejects.toMatchObject({
+        code: InvalidPixResponseCode.GATEWAY_CURRENCY_MISMATCH,
+      });
+      expect(mockPaymentRepository.save).not.toHaveBeenCalled();
     });
 
     it("should propagate gateway errors", async () => {
@@ -324,7 +367,7 @@ describe("PaymentService", () => {
       price: "150.00",
     } as Appointment;
 
-    const pixResponse: PixResponse = {
+    const pixResponse: CreatePixResponse = {
       id: "gateway-1",
       amount: 150,
       currency: "BRL",
