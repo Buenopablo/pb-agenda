@@ -237,7 +237,7 @@ A aplicação frontend utiliza essa variável para realizar as requisições HTT
 - Consulta de disponibilidade de horários integrada à API.
 - Seleção de data e horário para o agendamento.
 - Bloqueio de agendamentos aos domingos.
-- Validação de antecedência mínima de 3 horas para agendamentos no mesmo dia.
+- Validação no backend de antecedência mínima de 3 horas para agendamentos.
 - Formulário de endereço obrigatório para atendimento.
 - Criação de agendamentos integrada à API.
 - Exibição da confirmação do agendamento com data, horário, status e protocolo.
@@ -273,7 +273,9 @@ Regras aplicadas:
 - Atendimento de segunda-feira a sábado.
 - Horário de funcionamento das 08h às 18h.
 - Domingo não possui disponibilidade.
+- A API exige pelo menos 3 horas de antecedência para criar um agendamento e rejeita horários no passado.
 - Os horários são disponibilizados em intervalos de 30 minutos.
+- A criação exige horários alinhados ao grid, com segundos e milissegundos zerados.
 - A duração do agendamento depende do serviço selecionado.
 - Agendamentos com status `pending` ou `confirmed` bloqueiam horários.
 - Agendamentos cancelados ou concluídos não bloqueiam horários.
@@ -292,7 +294,7 @@ Parâmetros:
 
 A resposta retorna uma lista de datas e horários disponíveis em formato ISO 8601.
 
-Na criação de um agendamento, a API valida a data, o horário de funcionamento e a existência de conflitos.
+Na criação de um agendamento, a API valida a data, a antecedência mínima, o alinhamento do horário, o horário de funcionamento e a existência de conflitos.
 
 Possíveis respostas:
 

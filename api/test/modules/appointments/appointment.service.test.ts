@@ -7,7 +7,12 @@ import {
   afterEach,
 } from "@jest/globals";
 
-import type { DeepPartial, FindManyOptions, FindOneOptions } from "typeorm";
+import type {
+  DeepPartial,
+  EntityManager,
+  FindManyOptions,
+  FindOneOptions,
+} from "typeorm";
 
 import { AppDataSource } from "../../../src/database/data-source.js";
 import { Appointment } from "../../../src/modules/appointments/entities/appointment.entity.js";
@@ -47,11 +52,26 @@ describe("AppointmentService", () => {
     getRepositorySpy = jest
       .spyOn(AppDataSource, "getRepository")
       .mockReturnValue(mockAppointmentRepository as never);
+    jest
+      .spyOn(AppDataSource, "transaction")
+      .mockImplementation(async (runInTransaction) => {
+        if (typeof runInTransaction !== "function") {
+          throw new Error("Unexpected transaction overload");
+        }
+
+        const manager = {
+          query: jest.fn(async () => []),
+          getRepository: jest.fn(() => mockAppointmentRepository),
+        } as unknown as EntityManager;
+
+        return runInTransaction(manager) as never;
+      });
 
     appointmentService = new AppointmentService();
   });
 
   afterEach(() => {
+    jest.useRealTimers();
     jest.restoreAllMocks();
   });
 
@@ -240,6 +260,123 @@ describe("AppointmentService", () => {
 
       mockAppointmentRepository.find.mockResolvedValue([]);
     }
+
+    function configureValidCreate() {
+      configureCreateRepositories();
+      mockCustomerRepository.findOne.mockResolvedValue(customer);
+      mockServiceRepository.findOne.mockResolvedValue(service);
+      mockAppointmentRepository.save.mockImplementation(
+        async (savedAppointment) => savedAppointment,
+      );
+    }
+
+    it("should reject an appointment in the past", async () => {
+      jest.useFakeTimers();
+      jest.setSystemTime(new Date("2027-01-11T14:00:01.000Z"));
+      configureValidCreate();
+
+      await expect(
+        appointmentService.create({
+          customerId,
+          serviceId,
+          scheduledAt,
+        }),
+      ).rejects.toThrow("Invalid appointment time");
+
+      expect(mockAppointmentRepository.save).not.toHaveBeenCalled();
+    });
+
+    it("should reject an appointment with less than three hours of notice", async () => {
+      jest.useFakeTimers();
+      jest.setSystemTime(new Date("2027-01-11T12:00:00.000Z"));
+      configureValidCreate();
+
+      await expect(
+        appointmentService.create({
+          customerId,
+          serviceId,
+          scheduledAt,
+        }),
+      ).rejects.toThrow("Invalid appointment time");
+
+      expect(mockAppointmentRepository.save).not.toHaveBeenCalled();
+    });
+
+    it("should accept an appointment exactly three hours ahead", async () => {
+      jest.useFakeTimers();
+      jest.setSystemTime(new Date("2027-01-11T11:00:00.000Z"));
+      configureValidCreate();
+      mockAppointmentRepository.create.mockReturnValue(appointment);
+
+      await expect(
+        appointmentService.create({
+          customerId,
+          serviceId,
+          scheduledAt,
+        }),
+      ).resolves.toEqual(appointment);
+
+      expect(mockAppointmentRepository.save).toHaveBeenCalledTimes(1);
+    });
+
+    it("should accept an appointment more than three hours ahead", async () => {
+      jest.useFakeTimers();
+      jest.setSystemTime(new Date("2027-01-11T10:00:00.000Z"));
+      configureValidCreate();
+      mockAppointmentRepository.create.mockReturnValue(appointment);
+
+      await expect(
+        appointmentService.create({
+          customerId,
+          serviceId,
+          scheduledAt,
+        }),
+      ).resolves.toEqual(appointment);
+
+      expect(mockAppointmentRepository.save).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ["seconds", new Date("2027-01-11T14:00:45.000Z")],
+      ["milliseconds", new Date("2027-01-11T14:00:00.500Z")],
+    ])("should reject grid timestamps with nonzero %s", async (_precision, value) => {
+      jest.useFakeTimers();
+      jest.setSystemTime(new Date("2027-01-11T10:00:00.000Z"));
+      configureValidCreate();
+
+      await expect(
+        appointmentService.create({
+          customerId,
+          serviceId,
+          scheduledAt: value,
+        }),
+      ).rejects.toThrow("Invalid appointment time");
+
+      expect(mockAppointmentRepository.save).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      new Date("2027-01-11T14:00:00.000Z"),
+      new Date("2027-01-11T14:30:00.000Z"),
+    ])("should accept a timestamp aligned to the 30-minute grid: %s", async (value) => {
+      jest.useFakeTimers();
+      jest.setSystemTime(new Date("2027-01-11T10:00:00.000Z"));
+      configureValidCreate();
+      const appointmentAtSlot = { ...appointment, scheduledAt: value };
+      mockAppointmentRepository.create.mockReturnValue(appointmentAtSlot);
+
+      await expect(
+        appointmentService.create({
+          customerId,
+          serviceId,
+          scheduledAt: value,
+        }),
+      ).resolves.toEqual(appointmentAtSlot);
+
+      expect(mockAppointmentRepository.save).toHaveBeenCalledWith(
+        appointmentAtSlot,
+      );
+    });
 
     it("should reject an appointment when the time overlaps an existing appointment", async () => {
       configureCreateRepositories();

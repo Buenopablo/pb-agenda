@@ -22,6 +22,7 @@ export default {
   },
   extensionsToTreatAsEsm: [".ts"],
   testMatch: ["**/test/**/*.test.ts"],
+  maxWorkers: 1,
   moduleNameMapper: {
     "^(\\.{1,2}/.*)\\.js$": "$1",
   },

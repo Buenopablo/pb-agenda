@@ -1,4 +1,4 @@
-import { Between, In } from "typeorm";
+import { Between, In, type DataSource, type Repository } from "typeorm";
 import { AppDataSource } from "../../../database/data-source.js";
 import { Service } from "../../services/entities/service.entity.js";
 import { AppointmentStatus } from "../entities/appointment.entity.js";
@@ -8,10 +8,18 @@ import { Customer } from "../../customers/entities/customer.entity.js";
 const OPENING_HOUR = 8;
 const CLOSING_HOUR = 18;
 const SLOT_INTERVAL_MINUTES = 30;
+const MINIMUM_ADVANCE_MS = 3 * 60 * 60 * 1000;
 const TIMEZONE_OFFSET = "-03:00";
+const APPOINTMENT_LOCK_NAMESPACE = 0x50424147;
 
 export class AppointmentService {
-  private repository = AppDataSource.getRepository(Appointment);
+  private readonly repository: Repository<Appointment>;
+  private readonly dataSource: DataSource;
+
+  constructor(dataSource: DataSource = AppDataSource) {
+    this.dataSource = dataSource;
+    this.repository = dataSource.getRepository(Appointment);
+  }
 
   async findAll(): Promise<Appointment[]> {
     return this.repository.find({
@@ -65,10 +73,13 @@ export class AppointmentService {
     );
   }
 
-  private async findAppointmentsByDate(date: string): Promise<Appointment[]> {
+  private async findAppointmentsByDate(
+    date: string,
+    repository: Repository<Appointment> = this.repository,
+  ): Promise<Appointment[]> {
     const { start, end } = this.getDateRange(date);
 
-    return this.repository.find({
+    return repository.find({
       where: {
         scheduledAt: Between(start, end),
         status: In([AppointmentStatus.PENDING, AppointmentStatus.CONFIRMED]),
@@ -84,7 +95,7 @@ export class AppointmentService {
       return [];
     }
 
-    const serviceRepository = AppDataSource.getRepository(Service);
+    const serviceRepository = this.dataSource.getRepository(Service);
 
     const service = await serviceRepository.findOne({
       where: {
@@ -142,7 +153,7 @@ export class AppointmentService {
     serviceId: string;
     scheduledAt: Date;
   }): Promise<Appointment> {
-    const customerRepository = AppDataSource.getRepository(Customer);
+    const customerRepository = this.dataSource.getRepository(Customer);
 
     const customer = await customerRepository.findOne({
       where: { id: data.customerId },
@@ -152,7 +163,7 @@ export class AppointmentService {
       throw new Error("Customer not found");
     }
 
-    const serviceRepository = AppDataSource.getRepository(Service);
+    const serviceRepository = this.dataSource.getRepository(Service);
 
     const service = await serviceRepository.findOne({
       where: {
@@ -176,6 +187,10 @@ export class AppointmentService {
       throw new Error("Invalid appointment date");
     }
 
+    if (data.scheduledAt.getTime() - Date.now() < MINIMUM_ADVANCE_MS) {
+      throw new Error("Invalid appointment time");
+    }
+
     const localTime = new Intl.DateTimeFormat("en-GB", {
       timeZone: "America/Sao_Paulo",
       hour: "2-digit",
@@ -189,36 +204,52 @@ export class AppointmentService {
 
     if (
       minute % SLOT_INTERVAL_MINUTES !== 0 ||
+      data.scheduledAt.getUTCSeconds() !== 0 ||
+      data.scheduledAt.getUTCMilliseconds() !== 0 ||
       startMinutes < OPENING_HOUR * 60 ||
       endMinutes > CLOSING_HOUR * 60
     ) {
       throw new Error("Invalid appointment time");
     }
 
-    const appointments = await this.findAppointmentsByDate(date);
-
     const candidateStart = data.scheduledAt.getTime();
     const candidateEnd = candidateStart + service.durationMinutes * 60_000;
+    const dateKey = Number(date.replaceAll("-", ""));
 
-    const hasConflict = appointments.some((appointment) => {
-      const appointmentStart = appointment.scheduledAt.getTime();
-      const appointmentEnd =
-        appointmentStart + appointment.service.durationMinutes * 60_000;
+    return this.dataSource.transaction(async (manager) => {
+      await manager.query(
+        "SELECT pg_advisory_xact_lock($1::integer, $2::integer)",
+        [APPOINTMENT_LOCK_NAMESPACE, dateKey],
+      );
 
-      return candidateStart < appointmentEnd && candidateEnd > appointmentStart;
+      const appointmentRepository = manager.getRepository(Appointment);
+      const appointments = await this.findAppointmentsByDate(
+        date,
+        appointmentRepository,
+      );
+
+      const hasConflict = appointments.some((appointment) => {
+        const appointmentStart = appointment.scheduledAt.getTime();
+        const appointmentEnd =
+          appointmentStart + appointment.service.durationMinutes * 60_000;
+
+        return (
+          candidateStart < appointmentEnd && candidateEnd > appointmentStart
+        );
+      });
+
+      if (hasConflict) {
+        throw new Error("Appointment time unavailable");
+      }
+
+      const appointment = appointmentRepository.create({
+        customer: { id: customer.id },
+        service: { id: service.id },
+        scheduledAt: data.scheduledAt,
+        price: service.price,
+      });
+
+      return appointmentRepository.save(appointment);
     });
-
-    if (hasConflict) {
-      throw new Error("Appointment time unavailable");
-    }
-
-    const appointment = this.repository.create({
-      customer: { id: customer.id },
-      service: { id: service.id },
-      scheduledAt: data.scheduledAt,
-      price: service.price,
-    });
-
-    return this.repository.save(appointment);
   }
 }
