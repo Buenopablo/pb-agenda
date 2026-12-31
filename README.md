@@ -2,7 +2,9 @@
 
 Sistema de agendamento online para serviços de higienização de estofados, desenvolvido como desafio técnico Full Stack.
 
-A plataforma permite que clientes consultem serviços disponíveis, solicitem agendamentos e realizem pagamentos via Pix.
+A plataforma permite que clientes consultem serviços disponíveis,
+cadastrem seus dados, solicitem agendamentos e contem com uma
+estrutura de integração para pagamentos via Pix.
 
 ## Tecnologias
 
@@ -203,6 +205,14 @@ A aplicação frontend utiliza essa variável para realizar as requisições HTT
 - Validação dos campos obrigatórios.
 - Tratamento de erros de validação e e-mail já cadastrado.
 - Exibição da confirmação após o cadastro do cliente.
+- Consulta de disponibilidade de horários integrada à API.
+- Seleção de data e horário para o agendamento.
+- Bloqueio de agendamentos aos domingos.
+- Validação de antecedência mínima de 3 horas para agendamentos no mesmo dia.
+- Formulário de endereço obrigatório para atendimento.
+- Criação de agendamentos integrada à API.
+- Exibição da confirmação do agendamento com data, horário, status e protocolo.
+- Possibilidade de iniciar um novo agendamento sem recarregar a página.
 
 A comunicação com a API é realizada utilizando a API nativa fetch do JavaScript.
 
@@ -385,6 +395,8 @@ pnpm --filter web build
 
 ### Frontend
 
+### Frontend
+
 - [x] Configuração inicial do React com TypeScript e Vite.
 - [x] Configuração do Tailwind CSS.
 - [x] Identidade visual e estrutura da página inicial.
@@ -394,11 +406,18 @@ pnpm --filter web build
 - [x] Layout responsivo.
 - [x] Seleção de serviço.
 - [x] Formulário de dados do cliente.
+- [x] Validação dos campos obrigatórios.
+- [x] Endereço obrigatório para atendimento.
 - [x] Integração com a API para cadastro de clientes.
 - [x] Tratamento de erros no cadastro.
-- [ ] Escolha de data e horário.
-- [ ] Fluxo de checkout.
-- [ ] Acompanhamento do pagamento.
+- [x] Consulta de disponibilidade de horários.
+- [x] Seleção de data e horário.
+- [x] Validação das regras de disponibilidade.
+- [x] Criação de agendamentos integrada à API.
+- [x] Exibição da confirmação do agendamento.
+- [x] Reinicialização do fluxo para um novo agendamento.
+- [ ] Integração do checkout com pagamento Pix.
+- [ ] Acompanhamento do pagamento na interface.
 
 ### Documentação
 

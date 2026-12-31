@@ -5,6 +5,7 @@ import type { Service } from "./types/service";
 import { CustomerForm } from "./components/customers/customer-form";
 import { createCustomer } from "./services/customer-api";
 import type { CreateCustomerInput, Customer } from "./types/customer";
+import { AppointmentScheduler } from "./components/appointments/appointment-scheduler";
 
 function App() {
   const [services, setServices] = useState<Service[]>([]);
@@ -35,6 +36,12 @@ function App() {
   }
 
   function handleChangeService() {
+    setSelectedService(null);
+  }
+
+  function handleNewAppointment() {
+    setCustomer(null);
+    setCustomerError("");
     setSelectedService(null);
   }
 
@@ -198,23 +205,26 @@ function App() {
               </div>
             </div>
             {customer ? (
-              <div className="mt-8 rounded-xl bg-pb-green/5 p-5">
-                <p className="font-semibold text-pb-green">
-                  Dados cadastrados com sucesso!
-                </p>
+              <div className="mt-8">
+                <div className="rounded-xl bg-pb-green/5 p-5">
+                  <p className="font-semibold text-pb-green">
+                    Dados cadastrados com sucesso!
+                  </p>
 
-                <p className="mt-2 text-sm text-pb-text/70">
-                  Cliente: {customer.name}
-                </p>
+                  <p className="mt-2 text-sm text-pb-text/70">
+                    Cliente: {customer.name}
+                  </p>
 
-                <p className="text-sm text-pb-text/70">
-                  E-mail: {customer.email}
-                </p>
+                  <p className="text-sm text-pb-text/70">
+                    E-mail: {customer.email}
+                  </p>
+                </div>
 
-                <p className="mt-4 text-sm text-pb-text/60">
-                  Cadastro concluído. A próxima etapa será escolher a data e o
-                  horário.
-                </p>
+                <AppointmentScheduler
+                  customer={customer}
+                  service={selectedService}
+                  onNewAppointment={handleNewAppointment}
+                />
               </div>
             ) : (
               <>

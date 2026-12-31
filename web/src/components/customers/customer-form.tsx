@@ -95,9 +95,7 @@ export function CustomerForm({ onSubmit, loading, error }: CustomerFormProps) {
           </label>
         </div>
 
-        <h4 className="mt-8 font-semibold text-pb-green">
-          Endereço (opcional)
-        </h4>
+        <h4 className="mt-8 font-semibold text-pb-green">Endereço *</h4>
 
         <div className="mt-4 grid gap-5 md:grid-cols-2">
           <label className="md:col-span-2">
@@ -108,6 +106,7 @@ export function CustomerForm({ onSubmit, loading, error }: CustomerFormProps) {
               value={formData.street}
               onChange={handleChange}
               maxLength={150}
+              required
               placeholder="Nome da rua"
             />
           </label>
@@ -120,6 +119,7 @@ export function CustomerForm({ onSubmit, loading, error }: CustomerFormProps) {
               value={formData.number}
               onChange={handleChange}
               maxLength={20}
+              required
               placeholder="Número"
             />
           </label>
@@ -146,6 +146,7 @@ export function CustomerForm({ onSubmit, loading, error }: CustomerFormProps) {
               value={formData.neighborhood}
               onChange={handleChange}
               maxLength={100}
+              required
               placeholder="Bairro"
             />
           </label>
@@ -158,6 +159,7 @@ export function CustomerForm({ onSubmit, loading, error }: CustomerFormProps) {
               value={formData.city}
               onChange={handleChange}
               maxLength={100}
+              required
               placeholder="Cidade"
             />
           </label>
@@ -170,6 +172,7 @@ export function CustomerForm({ onSubmit, loading, error }: CustomerFormProps) {
               value={formData.state}
               onChange={handleChange}
               maxLength={2}
+              required
               placeholder="SC"
             />
           </label>
@@ -182,6 +185,7 @@ export function CustomerForm({ onSubmit, loading, error }: CustomerFormProps) {
               value={formData.zipCode}
               onChange={handleChange}
               maxLength={9}
+              required
               placeholder="00000-000"
             />
           </label>
