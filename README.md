@@ -144,6 +144,12 @@ O `.env` da API contém as configurações do PostgreSQL e da gateway. Preencha
 `JUNTOS_SE_FAZ_TOKEN` com o token de Staging para habilitar a criação e consulta
 de pagamentos. O frontend usa `VITE_API_URL` para localizar a API.
 
+Em desenvolvimento local, a API permite a origem `http://localhost:5173` por
+padrão. Para produção, configure `CORS_ORIGIN` no ambiente da API com a origem
+completa do frontend, incluindo protocolo (por exemplo,
+`https://agenda.exemplo.com`). Essa origem é adicional à origem local. Configure
+`VITE_API_URL` no ambiente de build do frontend com a URL base pública da API.
+
 **Atenção:** nunca publique tokens ou credenciais reais no repositório.
 
 ## Banco de dados

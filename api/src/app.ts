@@ -1,5 +1,5 @@
 import express from "express";
-import cors from "cors";
+import cors, { type CorsOptions } from "cors";
 import swaggerUi from "swagger-ui-express";
 
 import { serviceRoutes } from "./modules/services/routes/service.routes.js";
@@ -10,7 +10,27 @@ import { swaggerSpec } from "./config/swagger.js";
 
 const app = express();
 
-app.use(cors());
+const localFrontendOrigin = "http://localhost:5173";
+
+const corsOptions: CorsOptions = {
+  origin(origin, callback) {
+    if (!origin) {
+      callback(null, true);
+      return;
+    }
+
+    const configuredOrigin = process.env.CORS_ORIGIN?.trim();
+    const allowedOrigins = [localFrontendOrigin, configuredOrigin].filter(
+      (value): value is string => Boolean(value),
+    );
+
+    callback(null, allowedOrigins.includes(origin));
+  },
+  methods: ["GET", "HEAD", "POST", "OPTIONS"],
+  allowedHeaders: ["Content-Type"],
+};
+
+app.use(cors(corsOptions));
 app.use(express.json());
 app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 
